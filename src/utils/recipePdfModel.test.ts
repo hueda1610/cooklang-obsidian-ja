@@ -49,3 +49,10 @@ it.each([
     ['---\nservings: 2\nyield: 2人分\n---\nMix.', undefined, ['2人分']],
 ])('PDFに人数と所要時間を表示する %s', (source, state, expected) =>
     expect(recipePdfDetails(parse(source), state)).toEqual(expected));
+
+it('人数を変えても分半と複合時間の範囲をPDFにそのままの長さで出力する', () => {
+    const recipe = parse('~{3分半}、~{1分20秒〜2分40秒}、~{2分半〜3分}。', 2);
+    expect(recipeSections(recipe)[0].entries[0]).toMatchObject({
+        timers: ['3分30秒', '1分20秒〜2分40秒', '2分30秒〜3分'],
+    });
+});

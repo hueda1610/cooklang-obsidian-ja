@@ -157,6 +157,22 @@ function normalizedDuration(first: number, second: number = first): TimerDuratio
 }
 
 function timerDurationFromText(text: string, unitMap: Record<string, number>): TimerDuration | null {
+    const input = text.trim().replace(/[０-９]/g, digit => String(digit.charCodeAt(0) - 0xff10));
+    // 「1分20秒〜2分半」は両端を独立に読む。「10〜15分」は従来の共通単位で読む。
+    const bounds = input.split(/[-–—〜～]/);
+    if (bounds.length === 2 && /\p{L}\s*$/u.test(bounds[0])) {
+        const first = parseDurationTokens(bounds[0].trim(), unitMap);
+        const last = parseDurationTokens(bounds[1].trim(), unitMap);
+        return first && last ? normalizedDuration(first.minimumSeconds, last.maximumSeconds) : null;
+    }
+    if (bounds.length > 1 && input.includes('半')) return null;
+    return parseDurationTokens(input, unitMap);
+}
+
+function parseDurationTokens(text: string, unitMap: Record<string, number>): TimerDuration | null {
+    // 末尾の整数に付く「半」を展開する。小数や分数に重ねて付けた場合は無効。
+    text = text.replace(/(^|[^\d./と\s])\s*(\d+)\s*(時間|分)\s*半$/u,
+        (_, prefix, count, unit) => prefix + count + unit + (unit === '分' ? '30秒' : '30分'));
     const units = Object.keys(unitMap)
         .sort((a, b) => b.length - a.length)
         .map(escapeRegExp);
