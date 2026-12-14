@@ -5,6 +5,8 @@ import {
     DEFAULT_MINUTES_LABELS,
     DEFAULT_SECONDS_LABELS,
     formatTimerDuration,
+    formatTime,
+    timerUnitMap,
     timerRangeMidpoint,
     timerRangeStep,
     timerDurationFromQuantity,
@@ -82,7 +84,7 @@ describe('timerDurationFromQuantity', () => {
         const expected = { minimumSeconds: 600, maximumSeconds: 900 };
         expect(timerDurationFromQuantity(structured, units)).toEqual(expected);
         expect(timerDurationFromQuantity(text('10-15m'), units)).toEqual(expected);
-        expect(formatTimerDuration(expected)).toBe('10:00–15:00');
+        expect(formatTimerDuration(expected)).toBe('10〜15分');
     });
 
     it('rejects text that is not entirely a supported duration', () => {
@@ -114,5 +116,45 @@ describe('timerRangeMidpoint', () => {
         expect(timerRangeMidpoint({ minimumSeconds: 60, maximumSeconds: 180 })).toBe(120);
         expect(timerRangeMidpoint({ minimumSeconds: 600, maximumSeconds: 900 })).toBe(780);
         expect(timerRangeMidpoint({ minimumSeconds: 30, maximumSeconds: 91 })).toBe(61);
+    });
+});
+
+describe('日本語の時間', () => {
+    const map = timerUnitMap({ minutesLabel: 'ふん、ぷん', secondsLabel: 'min' });
+
+    it.each([
+        ['10分', 600, 600, '10分'],
+        ['1時間30分20秒', 5420, 5420, '1時間30分20秒'],
+        ['1と1/2時間', 5400, 5400, '1時間30分'],
+        ['15〜10分', 600, 900, '10〜15分'],
+        ['1～2時間', 3600, 7200, '1〜2時間'],
+        ['10〜30秒', 10, 30, '10〜30秒'],
+        ['30〜90秒', 30, 90, '30秒〜1分30秒'],
+        ['5ぷん', 300, 300, '5分'],
+        ['10min', 600, 600, '10分'],
+    ] as const)('%s の両端を秒数で保持する', (value, minimumSeconds, maximumSeconds, display) => {
+        const duration = timerDurationFromQuantity(text(value), map);
+        expect(duration).toEqual({ minimumSeconds, maximumSeconds });
+        expect(formatTimerDuration(duration!)).toBe(display);
+    });
+
+    it.each(['約10分', '10分ほど', '1/0時間', '0分', '1〜分', '1.2.3秒', '10〜15', '10分〜15分'])(
+        '全体を解釈できないか時間が無効なら開始しない（%s）', value => {
+            expect(timerDurationFromQuantity(text(value), map)).toBeNull();
+        },
+    );
+
+    it('別に単位を指定した範囲は解釈し、二重の単位は拒否する', () => {
+        expect(timerDurationFromQuantity({ ...text('10〜15'), unit: '分' }, map))
+            .toEqual({ minimumSeconds: 600, maximumSeconds: 900 });
+        for (const unit of ['h', 'g', '分']) {
+            expect(timerDurationFromQuantity({ ...text('10分'), unit }, map)).toBeNull();
+        }
+    });
+
+    it('動作中の残り時間には秒または時計形式を使う', () => {
+        expect(formatTime(45)).toBe('45秒');
+        expect(formatTime(600)).toBe('10:00');
+        expect(formatTime(3601)).toBe('1:00:01');
     });
 });

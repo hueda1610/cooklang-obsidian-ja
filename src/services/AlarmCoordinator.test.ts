@@ -51,8 +51,8 @@ describe('shared completion alarms', () => {
         vi.advanceTimersByTime(1000);
 
         expect(Howl).toHaveBeenCalledWith({ src: ['alarm.mp3'], volume: 0.3, loop: true });
-        expect(notices()[0].textContent).toBe('Timer "rest" has finished!Dismiss');
-        // Advancing beyond the old timeout must neither hide nor replay the alarm.
+        expect(notices()[0].textContent).toBe('タイマー「rest」が終了しました。閉じる');
+        // 従来のタイムアウトを過ぎても通知は消えず、アラームは重複再生されない。
         vi.advanceTimersByTime(60_000);
         expect(notices()).toHaveLength(1);
         expect(sound.play).toHaveBeenCalledTimes(1);
@@ -60,11 +60,11 @@ describe('shared completion alarms', () => {
 
         const button = notices()[0].querySelector('button')!;
         expect(button.type).toBe('button');
-        expect(button.getAttribute('aria-label')).toBe('Dismiss timer "rest"');
+        expect(button.getAttribute('aria-label')).toBe('タイマー「rest」の通知を閉じる');
         button.click();
         expect(notices()).toHaveLength(0);
         expect(sound.stop).toHaveBeenCalledExactlyOnceWith(42);
-        // The button click also bubbles to native dismissal; cleanup runs once.
+        // クリックが Obsidian 本体の通知にも伝わっても、終了処理は一度だけ行う。
         expect(hide).toHaveBeenCalledTimes(1);
         expect(service.getSnapshot('rest')?.status).toBe('completed');
     });

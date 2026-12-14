@@ -37,17 +37,17 @@ describe('recipe embed rendering', () => {
         const { host, session } = setup();
         host.initialize.mockRejectedValueOnce(new Error('WASM'));
         await session.refresh();
-        expect(host.publish).toHaveBeenLastCalledWith({ status: 'error', source: 'Mix @rice{}.', message: 'Cooklang parser failed to load.' });
+        expect(host.publish).toHaveBeenLastCalledWith({ status: 'error', source: 'Mix @rice{}.', message: 'Cooklang パーサーを読み込めませんでした。' });
         host.parse.mockImplementationOnce(() => { throw new Error('Parse'); });
         await session.refresh();
-        expect(host.publish).toHaveBeenLastCalledWith({ status: 'error', source: 'Mix @rice{}.', message: 'Could not parse this recipe.' });
+        expect(host.publish).toHaveBeenLastCalledWith({ status: 'error', source: 'Mix @rice{}.', message: 'レシピを解析できませんでした。' });
     });
 
     it('reports a missing or unreadable source', async () => {
         const { host, session } = setup();
         host.read.mockRejectedValue(new Error('Missing'));
         await session.refresh();
-        expect(host.publish).toHaveBeenLastCalledWith({ status: 'error', source: '', message: 'Could not read this recipe.' });
+        expect(host.publish).toHaveBeenLastCalledWith({ status: 'error', source: '', message: 'レシピを読み込めませんでした。' });
     });
 
     it('does not publish stale asynchronous work over a newer render', async () => {

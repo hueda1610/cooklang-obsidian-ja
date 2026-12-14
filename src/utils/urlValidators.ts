@@ -1,8 +1,6 @@
-/**
- * URL validation utilities
- */
+/** 外部リンクには HTTP と HTTPS だけを許可する。 */
 
-/** Return a normalized HTTP(S) URL that is safe to expose as an external link. */
+/** 前後の空白を取り除いて URL を検証する。 */
 export function getSafeExternalUrl(value: unknown): string | null {
     if (typeof value !== 'string') return null;
 

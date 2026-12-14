@@ -111,8 +111,7 @@ describe('TimerService timer controller', () => {
 
         service.toggle('timer', 10, 'rest');
 
-        // Moving the wall clock simulates a backgrounded WebView that did not
-        // get a chance to run its once-per-second interval callbacks.
+        // 時計を進め、バックグラウンドで WebView の毎秒の処理が止まった状態を再現する。
         vi.setSystemTime(new Date('2026-08-28T10:00:04Z'));
         vi.advanceTimersByTime(1000);
 

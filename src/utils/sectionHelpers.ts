@@ -1,11 +1,4 @@
-/**
- * Section view-model helpers.
- *
- * Reads recipe.sections into a structure the renderers can consume directly,
- * preserving section names and content order, and assigning each
- * step a global 0-based index (used for per-step images and current-step
- * tracking). Pure — imports types only, no WASM/Obsidian runtime.
- */
+/** セクションと本文の順序を保ったまま、手順を画面と PDF で使える形にまとめる。 */
 import type {
     CooklangRecipe,
     Ingredient,
@@ -22,9 +15,9 @@ export type StepPart =
     | { type: 'inlineQuantity'; quantity: Quantity };
 
 export interface StepView {
-    /** Step number within its section (1-based, from parser). */
+    /** セクション内の手順番号。パーサーの値は1から始まる。 */
     number: number;
-    /** Global 0-based index across all steps in the recipe. */
+    /** レシピ全体の通し番号。進捗管理では0から数える。 */
     globalIndex: number;
     parts: StepPart[];
 }
@@ -35,17 +28,13 @@ export type SectionEntry =
 
 export interface SectionView {
     name: string | null;
-    /** Steps and notes in the order they appear in the Cooklang source. */
+    /** 原文に出現した順に手順とメモを保持する。 */
     entries: SectionEntry[];
-    /** Unique ingredient indices referenced in this section, first-seen order. */
+    /** このセクションで参照する材料の添字を、重複を除いて初出順に記録する。 */
     ingredientIndices: number[];
 }
 
-/**
- * The parser preserves a repeated note marker as literal text when it follows
- * a backslash continuation, e.g. `> first\\\n> second` becomes
- * `first\n> second`. Remove that structural marker before rendering.
- */
+/** バックスラッシュによる改行後にパーサーが残したメモの行頭記号を取り除く。 */
 export function normalizeNoteText(note: string): string {
     return note.replace(/\n[ \t]*>[ \t]?/g, '\n');
 }
@@ -67,7 +56,6 @@ export function getSections(recipe: CooklangRecipe): SectionView[] {
                 view.entries.push({ type: 'note', note: normalizeNoteText(content.value) });
                 continue;
             }
-            // content.type === 'step'
             const step = content.value;
             const parts: StepPart[] = [];
             for (const item of step.items) {
@@ -101,7 +89,7 @@ export function getSections(recipe: CooklangRecipe): SectionView[] {
     return result;
 }
 
-/** True when the recipe has more than one named section worth showing as bands. */
+/** 名前付きのセクションが一つでもあるかを判定する。 */
 export function hasNamedSections(sections: SectionView[]): boolean {
     return sections.filter(s => s.name && s.name.trim().length > 0).length > 0;
 }

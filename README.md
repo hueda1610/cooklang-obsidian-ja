@@ -1,186 +1,129 @@
-# Cooklang Editor Obsidian Plugin
-[![GitHub release (latest SemVer)](https://img.shields.io/github/v/release/deathau/cooklang-obsidian?style=for-the-badge&sort=semver)](https://github.com/cooklang/cooklang-obsidian/releases/latest)
-![GitHub All Releases](https://img.shields.io/github/downloads/cooklang/cooklang-obsidian/total?style=for-the-badge)
+# Cooklang エディタ 日本語版
 
-A plugin for [Obsidian](https://obsidian.md) adding support for [Cooklang](https://cooklang.org)
+[Obsidian](https://obsidian.md/) で [Cooklang](https://cooklang.org/) のレシピを書き、人数に合わせて分量を変えながら調理できます。材料のチェックリスト、時間を選べるタイマー、印刷用の PDF に対応しています。プラグインの表示言語は日本語です。入力した材料名、レシピ名、出典や独自の見出しはそのまま表示します。
 
-Want the same recipe files on your phone? [Cook Cloud sync](https://cook.md/) keeps a folder of `.cook` files in step with the Cook iOS and Android apps.
+![2人分のレシピ。左に材料と器具、右に時間を選べる手順を表示](docs/ja/プレビュー.png)
 
-![Screenshot](https://github.com/cooklang/cooklang-obsidian/raw/main/screenshot.png)
+## インストール
 
-> Looking for maintainers, reach out dubadub on Discor server.
+Obsidian 1.8.0 以降で使えます。日本語版のプラグイン ID は従来版と同じ `cooklang-obsidian` です。同じ保管庫に両方は置けません。入れ替える場合は先に該当フォルダーをバックアップし、設定の `data.json` を残してください。
 
-## Installation
-- This plugin has been submitted community plugins repo. You can install it from Communinty Plugins within Obsidian.
-- You can build and install the plugin manually with Node.js 24 LTS and npm 11 by checking out the files to `<your vault>/.obsidian/plugins/cooklang-obsidian`, then running `npm ci` and `npm run build`.
+1. プラグイン用の ZIP を展開し、`cooklang-obsidian` フォルダーを保管庫の `.obsidian/plugins/` に置きます。
+2. `.obsidian/plugins/cooklang-obsidian/` の直下に `manifest.json`、`main.js`、`styles.css` があることを確認します。
+3. Obsidian を再起動し、「設定」→「コミュニティプラグイン」で「Cooklang エディタ」を有効にします。
 
-## Rich preview
+ソースから導入するときは [開発の手順](DEVELOPMENT.md) を参照してください。
 
-Opening a recipe in Preview shows a single rich recipe page:
+## 最初のレシピを書く
 
-- **Hero** with the recipe title, description, **title image** (a sibling file named like
-  the recipe, e.g. `Curry.jpg`, or the first URL in `image`/`images` metadata), and meta
-  pills for total time, servings, difficulty, source and tags. Metadata image URLs are
-  loaded from their remote hosts when the preview is open and images are enabled.
-- **Servings scaler** — a `− N servings +` control in the sticky bar that rescales every
-  ingredient quantity (and inline quantities in the steps) in real time.
-- **Two-column layout** on wide panes: a sticky ingredient checklist beside the steps; it
-  stacks into a single column on narrow panes and mobile.
-- **Cooklang sections** (`= Section =`) group both the ingredients and the steps, and
-  `> notes` render as callouts.
-- **Per-step images** following the [Cooklang convention](https://cooklang.org/docs/spec/#adding-pictures)
-  (`Recipe.1.jpg` for the first step, `Recipe.2.jpg` for the second, …).
-- **Step tracking** — tap a step to mark it current and dim completed steps.
-
-Each of these can be toggled in the plugin settings (Servings scaler, Two-column layout,
-Step tracking), falling back to a simple stacked list.
-
-## PDF export
-
-Use the preview’s download button, pane menu, or **Cooklang Editor: Export recipe to PDF**. The PDF uses the selected scale and saves beside the recipe with a numbered filename for repeat exports. Totals appear under the defining section, with separately declared ingredients in the first section.
-
-PDFs default to Helvetica. To embed a custom font, copy regular and optional bold `.ttf` or `.otf` files into the vault, then reopen **Settings → Cooklang Editor → PDF export**. With no bold face, the regular face serves both weights. Preview fonts stay unchanged. No fonts are bundled or downloaded. Arabic, Hebrew, and lines with unsupported characters render as images.
-
-## Markdown recipes
-
-Recipes can be stored in three formats:
-
-| Format | Recognition |
-| --- | --- |
-| `Dinner.cook` | Standard Cooklang file; the default for new recipes. |
-| `Dinner.cook.md` | Recognized by its filename, even without properties. |
-| `Dinner.md` | Requires the Boolean YAML property `recipe: true` (not the string `"true"`). |
-
-Both Markdown formats contain YAML properties followed by a raw Cooklang body:
+コマンドパレットかフォルダーの右クリックメニューから「新規レシピを作成」を選びます。初期設定では `.md` が開きます。先頭のプロパティを含めて、次のように書いてみてください。レシピのノートでは、本文をコードブロックで囲む必要はありません。手順の間には空行を入れます。
 
 ```text
 ---
 recipe: true
-title: Simple rice
+title: きゅうりの甘酢漬け
 servings: 2
-tags:
-  - dinner
+tags: [副菜, 作り置き]
+image: ""
+done: false
 ---
 
-Simmer @rice{200%g} in @water{400%ml} in a #pot for ~{15%min}.
+@きゅうり{2本}を薄く切り、@塩{少々}をまぶして~{10分}置く。
+
+#ボウル{}に@酢{大さじ1と1/2}と@砂糖{小さじ1/2}を入れて混ぜる。
+
+水気を絞ったきゅうりを加え、冷蔵庫で~{10〜15分}置く。
 ```
 
-All recipe formats use Obsidian's native editor with Cooklang syntax colors.
-Recipes use **Source mode**, retaining Obsidian's editing commands, search,
-spellcheck, Vim mode, and editor extensions. Line wrapping and editor layout follow
-Obsidian; there is no separate Cooklang line-wrap setting. Ordinary Markdown notes
-are unaffected unless their frontmatter contains the Boolean `recipe: true`.
+「レシピのプレビューを切り替える」を実行します。人数を2人分から3人分にすると、きゅうりは3本、酢は大さじ2と1/4、砂糖は小さじ3/4になります。塩の「少々」と漬ける時間は変わりません。「レシピのソースを編集」で原文に戻れます。
 
-**Default view** chooses the native editor or interactive recipe preview for newly
-opened recipes. Use Obsidian's Reading View action, **Toggle preview recipe**, or
-**Open as Recipe** to enter recipe preview; **Edit recipe source** returns to the
-native editor. Choosing source stays active in that tab until you navigate elsewhere.
-The old **Edit as Markdown** command keeps its command ID, so existing hotkeys work.
+[鶏肉のマヨネーズ焼き](test-recipes/鶏肉のマヨネーズ焼き.md) と [日本語の埋め込み](test-recipes/日本語の埋め込み.md) を一緒に保管庫へコピーすると、実際のノートでも試せます。
 
-Scaling, step position, checked ingredients, and running timers survive switching
-between source and preview in the same tab. Tabs have independent recipe sessions;
-navigating to another file or closing a tab clears its session and stops its timers.
-Preview tabs retain scale and step position across restarts; tabs saved in source
-mode do not persist recipe session state. Cooklang colors also update immediately
-when you edit a Markdown recipe's `recipe` property.
+## 分量と時間の書き方
 
-Native editing does not make `.cook` files participate in every Markdown-only
-Obsidian feature, such as Markdown metadata indexing. Choose a Markdown recipe
-format for the fullest integration. Cooklang highlighting inside fenced blocks
-is not added by this change; their compact rendered output stays the same.
+標準記法と日本語の簡略記法を同じレシピに混ぜて使えます。プレビューや書き出しのための計算はコピー上で行い、編集・保存時に原文の記法を自動変換しません。
 
-Choose **New recipe format** in the plugin settings to change the format used by
-both creation commands and the folder menu. The default remains `.cook`; newly
-created Markdown recipes include `recipe: true`.
+| 内容 | Cooklang の標準記法 | 日本語の簡略記法 |
+| --- | --- | --- |
+| 重さ | `@鶏肉{600%g}` | `@鶏肉{600g}` |
+| 整数 | `@マヨネーズ{4%大さじ}` | `@マヨネーズ{大さじ4}` |
+| 分数 | `@砂糖{1/2%小さじ}` | `@砂糖{小さじ1/2}` |
+| 帯分数 | `@マヨネーズ{1.5%大さじ}` | `@マヨネーズ{大さじ1と1/2}` |
+| 容量 | `@水{1.5%カップ}` | `@水{カップ1と1/2}` |
+| 時間 | `~{10%min}` | `~{10分}` |
+| 時間の範囲 | `~{10-15%min}` | `~{10〜15分}` |
 
-Use **Convert recipe file format** to convert the current recipe in place to any of
-the other formats. An unmarked Markdown file can first be opened with **Open as
-Recipe**. Conversion preserves the Cooklang body and metadata values, adds
-`recipe: true` for Markdown, and uses Obsidian's rename API to update links according
-to your vault preferences. YAML formatting/comments may change when adding the
-property. Existing destinations are never overwritten. No recipes are migrated
-automatically, and metadata is retained when converting back to `.cook`.
+- 数字は半角で書きます。`g`、`ml`、`個`、`本` などは数値の後ろに置きます。`大さじ`、`小さじ`、`カップ` は前後どちらでも使えます。人数によらず量を固定するには `@塩{=2g}` のように書きます。
+- 同じ名前の材料は合算します。大さじ・小さじ・カップは単位ごとに集計し、分母が2〜12で表せる端数を分数にします。表示のために計算値を近い分数へ丸めることはありません。単位間の換算は従来の対応範囲に限られます。
+- `~{45秒}`、`~{1時間30分}` も使えます。範囲では単位を末尾に1回書きます。`~{10〜15分}` を選ぶと初期値は13分です。スライダーで変更して開始できます。分単位にそろわない範囲は1秒刻みです。
+- `約2個`、`大さじ1弱` などは文字で表示します。分母が0ならその箇所を示します。`~{10分ほど}` や単位が重なる `~{10分%h}` は「時間を読み取れません」と表示し、開始できません。対応単位と境界条件は [設計書](docs/ja/設計.md) にまとめています。
 
-For `Dinner.cook.md`, sibling images remain `Dinner.jpg`, `Dinner.1.jpg`, etc.
-Older `Dinner.cook.jpg` and `Dinner.cook.1.jpg` names are also accepted as fallbacks.
-Conversion does not rename image files.
+## ファイル形式と新規レシピの雛形
 
-### Obsidian features and embeds
+「設定」→「Cooklang エディタ」→「新規レシピのファイル形式」で選びます。設定は「新しいペインにレシピを作成」とフォルダーのメニューにも適用されます。以前に保存した有効な形式は引き継がれます。
 
-Because Markdown recipes are `.md` notes, Obsidian can index their text, properties,
-tags, and ordinary Markdown links for search, graph, backlinks, and plugins such as
-Dataview. Put queryable fields in YAML properties; legacy Cooklang `>>` metadata is
-not converted into properties. Cooklang ingredient references are not Obsidian
-backlinks. Raw Cooklang `#cookware` syntax can also be interpreted as Markdown tags.
+| ファイルの例 | レシピとして扱う条件 | 新規作成時 |
+| --- | --- | --- |
+| `夕食.md`（既定） | YAML に真偽値の `recipe: true` がある | 識別子を必ず追加 |
+| `夕食.cook.md` | ファイル名で判定 | 識別子を必ず追加 |
+| `夕食.cook` | ファイル名で判定 | 識別子を追加しない |
 
-For example, with Dataview installed, query newly created Markdown recipes using:
+`recipe: "true"` は文字列です。通常の `.md` をレシピにするには引用符を外します。「現在のファイルをレシピとして開く」で一時的に開くこともできます。
+
+「新規レシピのプロパティ」では、次の5項目を個別に選び、初期値を指定できます。最初は全項目がオンです。変更は次に作成するファイルから反映されます。
+
+| 項目 | 初期値 | 設定方法 |
+| --- | --- | --- |
+| タイトル `title` | `""` | 空ならファイル名を表示 |
+| 人数 `servings` | 空欄（YAML の `null`） | 空欄または1〜1000の整数。未指定なら1人分を基準に計算 |
+| タグ `tags` | `[]` | カンマか読点で区切った文字列の一覧 |
+| 画像 `image` | `""` | 外部画像の URL |
+| 完了状態 `done` | `false` | 「未完了」または「完了」を真偽値で保存 |
+
+「レシピのファイル形式を変換」は既存のファイルを改名します。本文とプロパティの値は保持し、Markdown に必要な識別子を補います。YAML を書き直す場合はコメントや引用符などの書式が変わることがあります。`.cook` に戻しても既存のプロパティを保持します。同名の変換先は上書きしません。リンクの更新は Obsidian の設定に従います。
+
+## 編集と調理
+
+- 「既定の表示モード」でソースかプレビューを選べます。ソースでは Obsidian 標準エディタの検索、折り返し、Vim モードなどが使えます。材料・調理器具・時間・単位を色分けします。
+- 幅の広いペインでは材料と作り方を並べ、狭い画面では縦に表示します。「手順に分量を表示」をオンにすると手順内でも換算結果を確認できます。材料のチェックや手順の選択で進み具合を記録できます。
+- `= 下ごしらえ =` のように見出しを付けると手順を区切れます。材料もセクションごとにまとめられます。`>` から始まる行は注記になります。
+- 「合計時間を表示」は `time` または準備時間と調理時間の合計を見出しに表示します。タイマーは個別に動きます。時間単位の別名やアラーム音、一覧と見出しの表示も設定できます。
+- 同じタブでソースとプレビューを切り替えても、変更した人数、手順の位置、チェック、実行中のタイマーを保持します。別のファイルへの移動やタブの閉鎖でタイマーは停止します。再起動時に復元するのはプレビューの倍率と手順の位置です。
+
+## 通常のノートに埋め込む
+
+Markdown レシピは `![[夕食]]`、`夕食.cook.md` なら `![[夕食.cook]]` でノート全体を埋め込めます。見出しやブロックだけの埋め込みは Obsidian 標準の動作に従います。文章の途中に手順を添えるには、普通のノートに `cook` または `cooklang` のコードブロックを置きます。
 
 ````markdown
-```dataview
-TABLE servings, tags
-WHERE recipe = true
+```cook
+@米{150%g}を洗い、@水{200ml}を加えて~{30分}浸す。
 ```
 ````
 
-A filename-only `.cook.md` recipe needs the `recipe: true` property to match that
-particular query.
+埋め込みは閲覧用です。画像、タイマーの操作、人数変更、手順の進捗管理は省きます。通常のノート内のコードブロックには、レシピ専用の編集時の色分けは付きません。
 
-Embed an entire recipe using `![[Dinner]]` or `![[Dinner.cook]]` for a `.cook.md`
-note (use the actual note path when names overlap). The embed shows a linked title,
-ingredients, and method, and updates when the recipe changes. It is read-only:
-no images, live timers, scaling controls, or step tracking. Heading/block embeds
-keep Obsidian's native behavior.
+Markdown 形式なら Obsidian のプロパティ検索や Dataview の `WHERE recipe = true` が使えます。`.cook` は Markdown 専用の索引機能の一部が使えません。旧記法の `>>` はプロパティへ自動変換されません。`#調理器具` が Markdown のタグと解釈されることがあります。
 
-For mixed notes containing ordinary Markdown and Cooklang, use fenced `cook` or
-`cooklang` blocks in an unmarked Markdown note. Those blocks keep their existing
-compact rendering. Whole-file recipe mode expects a raw Cooklang body, not a
-fenced recipe surrounded by Markdown. Native Markdown editing/reading outside an
-embed remains available; it displays the raw Cooklang syntax.
+## 他のレシピと画像を参照する
 
-## Recipe references
+`@./Components/Beans` は保管庫のルートから `Components/Beans.cook`、`recipe: true` を含む `Components/Beans.md`、`Components/Beans.cook.md` の順に探します。末尾に `{2}` を付けると2倍、`{4%servings}` なら4人分で開きます。参照先の `yield` と同じ単位でも量を指定できます。Cooklang の材料参照は Obsidian のバックリンクにはなりません。
 
-Reference another recipe with Cooklang ingredient syntax, for example
-`@./Components/Beans`. References resolve relative to the root of the vault,
-which acts as the Cooklang recipes root. The plugin opens a matching `.cook`
-file first, following the Cooklang convention. A quantity such as `{2}` opens
-the target at twice its base scale, `{4%servings}` targets four servings, and a
-quantity matching the target's `yield` unit scales to that yield. If no `.cook`
-file exists, the plugin tries a same-path `.md` file with the following Boolean
-property, then a `.cook.md` file:
+画像はレシピと同じフォルダーに置きます。`夕食.md`、`夕食.cook`、`夕食.cook.md` なら完成写真は `夕食.jpg`、手順画像は `夕食.1.jpg`、`夕食.2.jpg` の順です。旧形式の `夕食.cook.jpg` や `夕食.cook.1.jpg` も候補になります。形式変換で画像名は変わりません。`image` に保管庫内の相対パスを指定する機能はありません。
 
-```yaml
----
-recipe: true
----
-```
+## PDF に書き出す
 
-This works in full recipe views, whole-note recipe embeds, and embedded
-`cook`/`cooklang` blocks. Reference paths remain relative to the vault root.
+プレビューのダウンロードボタン、ペインのメニュー、または「レシピをPDFに書き出す」を使います。表示中の人数で材料と作り方を出力し、レシピと同じフォルダーへ保存します。再出力時には番号を付けます。
 
-## Security
-> Third-party plugins can access files on your computer, connect to the internet, and even install additional programs.
+日本語を検索・コピーしたい場合は、PDF への埋め込みが許可された日本語対応の `.ttf` または `.otf` を保管庫に置き、設定を開き直して「PDFの書き出し」で選びます。太字は省略できます。CFF 形式の OpenType フォントは全体を埋め込むため、PDF が大きくなることがあります。
 
-The source code of this plugin is available on GitHub for you to audit yourself, but installing plugins into Obsidian is a matter of trust.
+未指定時の内蔵フォントは Helvetica です。表示できない文字を含む行などは端末のフォントで画像化され、その行の文字は検索・コピーできません。文字が四角になる場合は日本語フォントを指定してください。フォントファイルの同梱・自動取得は行いません。
 
-I can assure you here that I do nothing to collect your data, send information to the internet or otherwise do anything nefarious with your system. However, be aware that I *could*, and without auditing the code yourself, you only have my word that I don't.
+## プライバシーと開発資料
 
-# Roadmap
-This is the stuff I would ideally like to include in this plugin that isn't available as yet:
-- [x] Improve editor/preview mode buttons to be more like markdown
-- [x] Command to convert `.md` to `.cook`
-    - [x] `cook` / `cooklang` code block support
-- [x] Include option for showing quantities inline in the method
-    - [ ] Option to link between ingredients and method?
-- [x] Include options for showing ingredients list, tools list and time
-    - [x] (calculate total time)
-- [ ] Unit conversion (metric <-> imperial)
-- [x] Scaling up/down (check spec)
-- [ ] Shopping list and `.conf` file support (needs designing)
-- [ ] Better metadata support.
-    - [x] Making source links clickable.
-    - [ ] Support for Obsidian tagging.
-- [ ] (Maybe, pending feedback) Markdown formatting support.
+このプラグインは利用状況を収集しません。画像表示を有効にして `image` や `images` の外部 URL を表示すると、画像の配信元に接続します。外部リンクを開く場合もリンク先に接続します。コミュニティプラグインは保管庫のファイルにアクセスできるため、導入前に配布元とコードを確認してください。
 
-# Changelog
+- [日本語版の設計書](docs/ja/設計.md) と [動作確認](docs/ja/動作確認.md)
+- [開発の手順](DEVELOPMENT.md) と [実装規約](AGENTS.md)
+- [更新履歴](CHANGELOG.md) と [ライセンス](LICENSE)
 
-[View the complete changelog](https://github.com/cooklang/cooklang-obsidian/blob/main/CHANGELOG.md).
+`docs/superpowers/` には過去の設計資料を保存しています。

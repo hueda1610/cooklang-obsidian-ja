@@ -1,9 +1,9 @@
 {
   "id": "cooklang-obsidian",
-  "name": "Cooklang Editor",
+  "name": "Cooklang エディタ",
   "author": "death_au",
   "authorUrl": "https://github.com/deathau",
-  "description": "Edit and display Cooklang recipes in Obsidian",
+  "description": "Cooklang のレシピを日本語で作成・表示し、人数に合わせて分量を調整できます。",
   "isDesktopOnly": false,
   "version": "0.16.0",
   "minAppVersion": "1.8.0"

@@ -1,7 +1,7 @@
 import { Howl } from 'howler';
 import { TimerNotice } from '../ui/TimerNotice';
 
-/** Shares one alarm across all recipe views while any completion is unacknowledged. */
+/** すべての完了通知が閉じるまで、各レシピのビューで同じアラーム音を共有する。 */
 export class AlarmCoordinator {
     private readonly notices = new Map<string, TimerNotice>();
     private readonly sound: Howl;

@@ -12,13 +12,13 @@ describe('RecipeEmbed', () => {
     it('reactively renders loading, empty, and parser error states', async () => {
         const renderState = writable<EmbedRenderState>({ status: 'loading' });
         render(RecipeEmbed, { renderState });
-        expect(screen.getByRole('status').textContent).toContain('Loading recipe');
+        expect(screen.getByRole('status').textContent).toContain('レシピを読み込み中');
 
         renderState.set({ status: 'empty' });
-        expect(await screen.findByText('Empty recipe block.')).toBeTruthy();
+        expect(await screen.findByText('レシピのコードブロックが空です。')).toBeTruthy();
 
-        renderState.set({ status: 'error', message: 'Could not parse this recipe.', source: '@bad{' });
-        expect((await screen.findByRole('alert')).textContent).toContain('Could not parse this recipe.');
+        renderState.set({ status: 'error', message: 'レシピを解析できませんでした。', source: '@bad{' });
+        expect((await screen.findByRole('alert')).textContent).toContain('レシピを解析できませんでした。');
         expect(screen.getByText('@bad{')).toBeTruthy();
     });
 
@@ -74,7 +74,7 @@ describe('RecipeEmbed', () => {
         const renderState = writable<EmbedRenderState>({ status: 'ready', model });
         const view = render(RecipeEmbed, { renderState });
 
-        expect(await screen.findByRole('heading', { name: 'Method' })).toBeTruthy();
+        expect(await screen.findByRole('heading', { name: '作り方' })).toBeTruthy();
         expect(view.container.querySelector('.cook-embed')).toBeTruthy();
         expect(view.container.querySelector('.cook-hero')).toBeNull();
         expect(view.container.querySelector('.cook-bar')).toBeNull();

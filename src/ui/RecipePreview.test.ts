@@ -2,10 +2,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import type { CooklangRecipe } from '@cooklang/cooklang';
+import { writable } from 'svelte/store';
+import { defaultRecipeTemplate } from '../utils/recipeTemplate';
+import { embedSettings } from '../utils/embedSettings';
+import RecipeEmbed from './RecipeEmbed.svelte';
 import RecipePreview from './RecipePreview.svelte';
 import ReferenceLink from './components/ReferenceLink.svelte';
 import TimerButton from './components/TimerButton.svelte';
 import type {
+    EmbedRenderState,
     RecipeHostAdapter,
     RecipeRenderModel,
     ResolvedRecipeReference,
@@ -20,11 +25,6 @@ vi.mock('@cooklang/cooklang', () => ({
     quantity_display: (quantity: { display?: string }) => quantity.display ?? '',
     getFlatCookware: (recipe: { cookware: Array<{ name: string; quantity?: { display?: string } }> }) =>
         recipe.cookware.map(item => ({
-            name: item.name,
-            displayText: item.quantity?.display ?? null,
-        })),
-    getFlatTimers: (recipe: { timers: Array<{ name: string | null; quantity?: { display?: string } }> }) =>
-        recipe.timers.map(item => ({
             name: item.name,
             displayText: item.quantity?.display ?? null,
         })),
@@ -47,6 +47,7 @@ function settings() {
         groupIngredientsBySection: false,
         defaultView: 'source' as const,
         defaultRecipeFormat: 'cook' as const,
+        recipeTemplate: defaultRecipeTemplate(),
         showServingsScaler: true,
         twoColumnLayout: true,
         enableStepTracking: true,
@@ -191,28 +192,102 @@ function model(overrides: Partial<RecipeRenderModel> = {}): RecipeRenderModel {
 }
 
 describe('RecipePreview', () => {
+    it('見出しに人数の単位を反映し、合計時間を非表示にできる', () => {
+        const preview = model();
+        preview.settings.servingsLabel = '食分';
+        preview.settings.showTotalTime = false;
+        preview.recipe.time = 75;
+        preview.recipe.rawMetadata.set('time', 75);
+        const { container } = render(RecipePreview, { model: preview });
+        expect(container.querySelector('.cook-hero')?.textContent).toContain('4食分');
+        expect(container.querySelector('.cook-stepper-val')?.textContent).toContain('4食分');
+        expect(container.textContent).not.toContain('1時間15分');
+        expect(container.textContent).not.toContain('75');
+    });
+
+    it('プレビューと埋め込みで材料の帯分数と時間の範囲を同じように表示する', async () => {
+        const preview = model();
+        const ingredient = preview.recipe.ingredients[0];
+        ingredient.name = 'マヨネーズ';
+        ingredient.quantity = {
+            value: { type: 'number', value: { type: 'regular', value: 1.5 } },
+            unit: '大さじ',
+            scalable: true,
+        };
+        preview.recipe.timers[0] = {
+            name: null,
+            quantity: {
+                value: { type: 'range', value: {
+                    start: { type: 'regular', value: 10 },
+                    end: { type: 'regular', value: 15 },
+                } },
+                unit: '分',
+                scalable: false,
+            },
+        };
+        const view = render(RecipePreview, { model: preview });
+        const renderState = writable<EmbedRenderState>({
+            status: 'ready',
+            model: { ...preview, settings: embedSettings(preview.settings), interactive: false, timers: null },
+        });
+        const embed = render(RecipeEmbed, { renderState });
+        for (const { container } of [view, embed]) {
+            expect(container.querySelector('.cook-ing-qty')?.textContent).toBe('大さじ1と1/2');
+            expect(container.querySelector('.cook-step-text')?.textContent).toContain('大さじ1と1/2');
+            expect(container.querySelector('.cook-step-text')?.textContent).toContain('10〜15分');
+        }
+        expect(view.container.querySelector('.cook-timer-list')?.textContent).toContain('10〜15分');
+        expect(embed.container.querySelector('button')).toBeNull();
+        await fireEvent.click(screen.getByRole('button', { name: 'タイマーを開始（10〜15分）' }));
+        const slider = screen.getByRole('slider') as HTMLInputElement;
+        expect([slider.min, slider.max, slider.step, slider.value]).toEqual(['600', '900', '60', '780']);
+        expect(slider.getAttribute('aria-valuetext')).toBe('13分');
+        await fireEvent.keyDown(slider, { key: 'Enter' });
+        expect(preview.timers?.toggle).toHaveBeenCalledWith(expect.any(String), 780, '');
+    });
+
+    it('曖昧な時間は一覧と手順に残し、開始ボタンは表示しない', () => {
+        const preview = model();
+        const quantity = {
+            value: { type: 'text' as const, value: '約10分' },
+            display: '約10分',
+            unit: null,
+            scalable: false,
+        };
+        preview.recipe.timers[0] = { name: '休ませる', quantity };
+        const { container } = render(RecipePreview, { model: preview });
+        expect(screen.getAllByText('約10分（時間を読み取れません）')).toHaveLength(2);
+        expect(screen.getAllByText('休ませる')).toHaveLength(2);
+        expect(container.querySelector('.cook-timer-btn')).toBeNull();
+    });
+
     it('renders the shared recipe surface and exposes accessible interactions', async () => {
         const renderModel = model();
         render(RecipePreview, { model: renderModel });
 
         expect(screen.getByRole('heading', { name: 'Weeknight curry' })).toBeTruthy();
+        expect(screen.getByRole('navigation', { name: 'レシピ内の移動と人数の変更' })).toBeTruthy();
+        expect(screen.getByRole('complementary', { name: '材料と調理器具' })).toBeTruthy();
+        for (const name of ['材料', '調理器具', 'タイマー', '作り方']) {
+            expect(screen.getByRole('heading', { name })).toBeTruthy();
+        }
         expect(screen.getByText('Fast and warming.')).toBeTruthy();
-        expect(screen.getByText('2:00–4:00')).toBeTruthy();
+        expect(screen.getAllByText('2〜4分')).toHaveLength(2);
         expect(screen.getByText('220 C')).toBeTruthy();
 
-        const checkbox = screen.getByRole('checkbox', { name: 'Check flour' });
+        const checkbox = screen.getByRole('checkbox', { name: 'flourをチェックする' });
         expect(checkbox.closest('label')?.classList.contains('cook-ing-checkbox-hit')).toBe(true);
         await fireEvent.click(checkbox);
         expect(renderModel.callbacks.onIngredientToggle).toHaveBeenCalledWith('flour');
 
-        await fireEvent.click(screen.getByRole('button', { name: 'More servings' }));
+        await fireEvent.click(screen.getByRole('button', { name: '人数を増やす' }));
         expect(renderModel.callbacks.onScaleChange).toHaveBeenCalledWith(5);
 
-        await fireEvent.click(screen.getByRole('button', { name: 'Mark step 1 as current' }));
+        await fireEvent.click(screen.getByRole('button', { name: '手順1を現在の手順にする' }));
         expect(renderModel.callbacks.onStepActivate).toHaveBeenCalledWith(0);
 
-        await fireEvent.click(screen.getByRole('button', { name: /Start rest/ }));
-        expect(screen.getByRole('dialog', { name: 'Choose duration for rest' })).toBeTruthy();
+        await fireEvent.click(screen.getByRole('button', { name: /タイマー「rest」を開始/ }));
+        expect(screen.getByRole('dialog', { name: 'タイマー「rest」の時間を選択' })).toBeTruthy();
         expect(renderModel.timers?.toggle).not.toHaveBeenCalled();
     });
 
@@ -237,17 +312,17 @@ describe('RecipePreview', () => {
             label: 'rest',
             status: 'running',
         });
-        await screen.findByRole('button', { name: 'Pause rest (1:30)' });
+        await screen.findByRole('button', { name: 'タイマー「rest」を一時停止（1分30秒）' });
 
         const step = document.querySelector<HTMLElement>('.cook-step');
         expect(step).toBeTruthy();
-        if (!step) throw new Error('Expected a rendered recipe step.');
+        if (!step) throw new Error('手順が表示されていません。');
         await fireEvent.click(step);
 
         expect(renderModel.callbacks.onStepActivate).toHaveBeenCalledOnce();
         expect(renderModel.callbacks.onStepActivate).toHaveBeenCalledWith(0);
 
-        await fireEvent.click(screen.getByRole('button', { name: 'Pause rest (1:30)' }));
+        await fireEvent.click(screen.getByRole('button', { name: 'タイマー「rest」を一時停止（1分30秒）' }));
         expect(renderModel.timers?.toggle).toHaveBeenCalledOnce();
         expect(renderModel.callbacks.onStepActivate).toHaveBeenCalledOnce();
     });
@@ -264,10 +339,10 @@ describe('RecipePreview', () => {
         });
         render(RecipePreview, { model: renderModel });
 
-        expect(screen.queryByRole('heading', { name: 'Ingredients' })).toBeNull();
-        expect(screen.queryByRole('heading', { name: 'Cookware' })).toBeNull();
-        expect(screen.queryByRole('heading', { name: 'Timers' })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'More servings' })).toBeNull();
+        expect(screen.queryByRole('heading', { name: '材料' })).toBeNull();
+        expect(screen.queryByRole('heading', { name: '調理器具' })).toBeNull();
+        expect(screen.queryByRole('heading', { name: 'タイマー' })).toBeNull();
+        expect(screen.queryByRole('button', { name: '人数を増やす' })).toBeNull();
     });
 
     it('uses the first parsed image URL when no sibling title image exists', () => {
@@ -279,7 +354,7 @@ describe('RecipePreview', () => {
 
         render(RecipePreview, { model: model({ recipe: recipeWithImages }) });
 
-        expect(screen.getByRole('img', { name: 'Weeknight curry recipe' }).getAttribute('src'))
+        expect(screen.getByRole('img', { name: 'Weeknight curryの完成写真' }).getAttribute('src'))
             .toBe('https://example.com/curry.jpg');
         expect(screen.queryByText('https://example.com/curry.jpg')).toBeNull();
     });
@@ -295,7 +370,7 @@ describe('RecipePreview', () => {
             }),
         });
 
-        expect(screen.queryByRole('img', { name: 'Weeknight curry recipe' })).toBeNull();
+        expect(screen.queryByRole('img', { name: 'Weeknight curryの完成写真' })).toBeNull();
     });
 
     it('only makes HTTP(S) metadata values actionable', () => {
@@ -344,7 +419,7 @@ describe('RecipePreview', () => {
         expect(details?.open).toBe(false);
         expect(renderModel.callbacks.onIngredientToggle).not.toHaveBeenCalled();
 
-        await fireEvent.click(screen.getByRole('checkbox', { name: 'Check lemon' }));
+        await fireEvent.click(screen.getByRole('checkbox', { name: 'lemonをチェックする' }));
         expect(renderModel.callbacks.onIngredientToggle).toHaveBeenCalledWith('lemon');
     });
 
@@ -403,10 +478,10 @@ describe('TimerButton', () => {
             label: 'rest',
         });
 
-        await fireEvent.click(screen.getByRole('button', { name: 'Start rest (1:00)' }));
+        await fireEvent.click(screen.getByRole('button', { name: 'タイマー「rest」を開始（1分）' }));
         expect(controller.toggle).toHaveBeenCalledOnce();
         expect(controller.toggle).toHaveBeenCalledWith('timer', 60, 'rest');
-        expect(screen.queryByText('1:00')?.closest('[aria-live]')).toBeNull();
+        expect(screen.getByText('1分')?.closest('[aria-live]')).toBeNull();
     });
 
     it('owns the slider pointer stream and releases capture before starting', async () => {
@@ -422,28 +497,28 @@ describe('TimerButton', () => {
             label: 'rest',
         });
 
-        const button = screen.getByRole('button', { name: 'Start rest (1:00–3:00)' });
+        const button = screen.getByRole('button', { name: 'タイマー「rest」を開始（1〜3分）' });
         await fireEvent.click(button);
 
-        const dialog = screen.getByRole('dialog', { name: 'Choose duration for rest' });
+        const dialog = screen.getByRole('dialog', { name: 'タイマー「rest」の時間を選択' });
         const anchor = button.closest('.cook-timer-range-anchor');
         expect(anchor).toBeTruthy();
         expect(dialog.parentElement).toBe(anchor);
-        const slider = screen.getByRole('slider', { name: 'Duration for rest' });
+        const slider = screen.getByRole('slider', { name: 'タイマー「rest」の時間' });
         expect(document.activeElement).toBe(slider);
         expect(slider.getAttribute('min')).toBe('60');
         expect(slider.getAttribute('max')).toBe('180');
         expect(slider.getAttribute('step')).toBe('60');
         expect((slider as HTMLInputElement).value).toBe('120');
-        expect(slider.getAttribute('aria-valuetext')).toBe('2:00');
+        expect(slider.getAttribute('aria-valuetext')).toBe('2分');
         expect(screen.getAllByText('1:00')).toHaveLength(1);
         expect(screen.getByText('3:00')).toBeTruthy();
-        expect(screen.getByText('Release to start · Keyboard: Enter')).toBeTruthy();
+        expect(screen.getByText('指を離すかエンターキーで開始')).toBeTruthy();
         expect(dialog.querySelector('[aria-live]')).toBeNull();
         expect(controller.toggle).not.toHaveBeenCalled();
 
         await fireEvent.input(slider, { target: { value: '120' } });
-        expect(slider.getAttribute('aria-valuetext')).toBe('2:00');
+        expect(slider.getAttribute('aria-valuetext')).toBe('2分');
         const setPointerCapture = vi.fn();
         const hasPointerCapture = vi.fn(() => true);
         const releasePointerCapture = vi.fn();
@@ -508,7 +583,7 @@ describe('TimerButton', () => {
             label: '',
         });
 
-        await fireEvent.click(screen.getByRole('button', { name: 'Start timer (30s–1:30)' }));
+        await fireEvent.click(screen.getByRole('button', { name: 'タイマーを開始（30秒〜1分30秒）' }));
         expect(screen.getByRole('slider').getAttribute('step')).toBe('1');
     });
 
@@ -530,15 +605,15 @@ describe('TimerButton', () => {
         });
 
         const listener = listeners[0];
-        if (!listener) throw new Error('Expected the timer component to subscribe.');
+        if (!listener) throw new Error('タイマーが更新通知を受け取る状態になっていません。');
         listener({ id: 'id', duration: 120, remaining: 90, label: 'rest', status: 'running' });
-        const runningButton = await screen.findByRole('button', { name: 'Pause rest (1:30)' });
+        const runningButton = await screen.findByRole('button', { name: 'タイマー「rest」を一時停止（1分30秒）' });
         expect(runningButton.parentElement?.classList.contains('cook-timer-running')).toBe(true);
         await fireEvent.click(runningButton);
         expect(screen.queryByRole('dialog')).toBeNull();
 
         listener({ id: 'id', duration: 120, remaining: 90, label: 'rest', status: 'paused' });
-        const pausedButton = await screen.findByRole('button', { name: 'Resume rest (1:30)' });
+        const pausedButton = await screen.findByRole('button', { name: 'タイマー「rest」を再開（1分30秒）' });
         expect(pausedButton.parentElement?.classList.contains('cook-timer-running')).toBe(false);
         await fireEvent.click(pausedButton);
         expect(screen.queryByRole('dialog')).toBeNull();
@@ -566,16 +641,16 @@ describe('TimerButton', () => {
         });
 
         listeners[0]?.({ id: 'id', duration: 120, remaining: 90, label: 'rest', status: 'running' });
-        const activeTimer = await screen.findByRole('button', { name: 'Pause rest (1:30)' });
-        const resetButton = screen.getByRole('button', { name: 'Reset rest timer' });
+        const activeTimer = await screen.findByRole('button', { name: 'タイマー「rest」を一時停止（1分30秒）' });
+        const resetButton = screen.getByRole('button', { name: 'タイマー「rest」をリセット' });
         expect(resetButton.parentElement).toBe(activeTimer.parentElement);
         expect(activeTimer.parentElement?.classList.contains('cook-timer-chip')).toBe(true);
         expect(activeTimer.querySelector('.cook-timer-icon')).toBeNull();
         await fireEvent.click(resetButton);
 
         expect(reset).toHaveBeenCalledWith('timer');
-        const timerButton = await screen.findByRole('button', { name: 'Start rest (1:00–3:00)' });
-        expect(screen.queryByRole('button', { name: 'Reset rest timer' })).toBeNull();
+        const timerButton = await screen.findByRole('button', { name: 'タイマー「rest」を開始（1〜3分）' });
+        expect(screen.queryByRole('button', { name: 'タイマー「rest」をリセット' })).toBeNull();
 
         await fireEvent.click(timerButton);
         const slider = screen.getByRole('slider');
@@ -603,7 +678,7 @@ describe('TimerButton', () => {
         });
 
         listeners[0]?.({ id: 'id', duration: 120, remaining: 0, label: 'rest', status: 'completed' });
-        await fireEvent.click(await screen.findByRole('button', { name: 'Start rest (0s)' }));
+        await fireEvent.click(await screen.findByRole('button', { name: 'タイマー「rest」を開始（0秒）' }));
         expect((screen.getByRole('slider') as HTMLInputElement).value).toBe('120');
         expect(controller.toggle).not.toHaveBeenCalled();
     });
@@ -620,7 +695,7 @@ describe('TimerButton', () => {
             duration: { minimumSeconds: 60, maximumSeconds: 180 },
             label: 'rest',
         });
-        const button = screen.getByRole('button', { name: 'Start rest (1:00–3:00)' });
+        const button = screen.getByRole('button', { name: 'タイマー「rest」を開始（1〜3分）' });
 
         await fireEvent.click(button);
         await fireEvent.keyDown(document, { key: 'Escape' });
@@ -634,7 +709,7 @@ describe('TimerButton', () => {
         expect(controller.toggle).not.toHaveBeenCalled();
 
         await fireEvent.click(button);
-        await fireEvent.click(screen.getByRole('button', { name: 'Close timer range selector' }));
+        await fireEvent.click(screen.getByRole('button', { name: '時間の選択を閉じる' }));
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(controller.toggle).not.toHaveBeenCalled();
 
@@ -665,7 +740,7 @@ describe('TimerButton', () => {
         });
 
         const listener = listeners[0];
-        if (!listener) throw new Error('Expected the timer component to subscribe.');
+        if (!listener) throw new Error('タイマーが更新通知を受け取る状態になっていません。');
         listener({
             id: 'id',
             duration: 60,
@@ -673,7 +748,7 @@ describe('TimerButton', () => {
             label: 'rest',
             status: 'paused',
         });
-        expect(await screen.findByRole('button', { name: 'Resume rest (42s)' })).toBeTruthy();
+        expect(await screen.findByRole('button', { name: 'タイマー「rest」を再開（42秒）' })).toBeTruthy();
 
         view.unmount();
         expect(unsubscribe).toHaveBeenCalledOnce();

@@ -7,12 +7,12 @@ function section(name: string | null, ingredientIndices: number[]): SectionView 
     return { name, entries: [], ingredientIndices };
 }
 
-// index -> AggInput (or null for an ingredient that should not be listed)
+// 材料の添字を集計用の入力に対応付ける。一覧に含めない材料は null。
 const INPUTS: Record<number, AggInput | null> = {
     0: { name: 'strawberry', quantityValue: 200, unit: 'g', quantityText: null, note: null, reference: null },
     1: { name: 'sugar', quantityValue: 50, unit: 'g', quantityText: null, note: null, reference: null },
     2: { name: 'cream', quantityValue: 300, unit: 'ml', quantityText: null, note: null, reference: null },
-    3: null, // not listable
+    3: null, // 一覧の対象外
     4: { name: 'salt', quantityValue: null, unit: null, quantityText: 'a pinch', note: null, reference: null },
     5: { name: 'flour', quantityValue: 100, unit: 'g', quantityText: null, note: null, reference: null },
     6: { name: 'flour', quantityValue: 50, unit: 'g', quantityText: null, note: null, reference: null },

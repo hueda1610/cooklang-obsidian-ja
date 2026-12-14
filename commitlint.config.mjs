@@ -1,5 +1,4 @@
-// Dependabot commit bodies embed long release-note URLs and cannot be
-// reworded, so they are exempt from the body line-length rule.
+// Dependabot のコミット本文には書き換えられない長い URL が含まれるため検査から除く。
 export default {
   extends: ['@commitlint/config-conventional'],
   ignores: [(message) => /^Signed-off-by: dependabot\[bot\]/m.test(message)],

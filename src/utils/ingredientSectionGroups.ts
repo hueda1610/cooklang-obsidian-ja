@@ -1,17 +1,9 @@
-/**
- * Builds per-section ingredient groups for the "group ingredients by section"
- * option (#69). Each section's ingredients are aggregated independently (within
- * the section), so a shared ingredient appears under each section it's used in
- * with its own summed amount.
- *
- * Pure: it relies only on aggregateIngredients and an injected `inputForIndex`
- * mapper, so it is unit-testable without the WASM recipe / Obsidian runtime.
- */
+/** セクション別の表示では、同じ材料が複数のセクションに登場しても各セクション内だけで合算する（#69）。 */
 import type { SectionView } from './sectionHelpers';
 import { aggregateIngredients, type AggInput, type IngredientRow } from './ingredientAggregator';
 
 export interface IngredientGroup {
-    /** Section name, or null for the unnamed/default section. */
+    /** 見出しのないセクションは null。 */
     name: string | null;
     rows: IngredientRow[];
 }

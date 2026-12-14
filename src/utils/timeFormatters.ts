@@ -1,10 +1,8 @@
-/**
- * Time formatting utilities for recipe timers
- */
+import { numberFromParserValue } from './quantityValue';
 
-export const DEFAULT_SECONDS_LABELS = 's,sec,secs,second,seconds';
-export const DEFAULT_MINUTES_LABELS = 'm,min,mins,minute,minutes';
-export const DEFAULT_HOURS_LABELS = 'h,hr,hrs,hour,hours';
+export const DEFAULT_SECONDS_LABELS = '秒,s,sec,secs,second,seconds';
+export const DEFAULT_MINUTES_LABELS = '分,m,min,mins,minute,minutes';
+export const DEFAULT_HOURS_LABELS = '時間,h,hr,hrs,hour,hours';
 
 export interface TimerDuration {
     minimumSeconds: number;
@@ -19,16 +17,7 @@ interface TimerQuantityLike {
     unit?: unknown;
 }
 
-/**
- * Formats seconds into a human-readable time string
- * @param seconds - The number of seconds to format
- * @returns Formatted time string (e.g., "1:30:45", "5:30", "45s")
- *
- * @example
- * formatTime(45) // "45s"
- * formatTime(330) // "5:30"
- * formatTime(3665) // "1:01:05"
- */
+/** 動作中は時計形式で表示し、1分未満なら秒だけにする。 */
 export function formatTime(seconds: number): string {
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
@@ -39,25 +28,36 @@ export function formatTime(seconds: number): string {
     } else if (minutes > 0) {
         return `${minutes}:${secs.toString().padStart(2, '0')}`;
     } else {
-        return `${secs}s`;
+        return `${secs}秒`;
     }
 }
 
-/** Format a single duration or a range of durations for an inline timer. */
-export function formatTimerDuration(duration: TimerDuration): string {
-    const minimum = formatTime(duration.minimumSeconds);
-    if (duration.minimumSeconds === duration.maximumSeconds) return minimum;
-    return `${minimum}–${formatTime(duration.maximumSeconds)}`;
+/** 手順や読み上げでは単位を明示する。 */
+export function formatDurationSeconds(seconds: number): string {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor(seconds / 60) % 60;
+    const rest = seconds % 60;
+    return (hours ? `${hours}時間` : '') + (minutes ? `${minutes}分` : '')
+        + (rest || seconds === 0 ? `${rest}秒` : '');
 }
 
-/** Choose a natural slider step for a timer range. */
+export function formatTimerDuration({ minimumSeconds: min, maximumSeconds: max }: TimerDuration): string {
+    if (min === max) return formatDurationSeconds(min);
+    // 両端を同じ単位で表せるときだけ「10〜15分」のようにまとめる。
+    if (min % 3600 === 0 && max % 3600 === 0) return `${min / 3600}〜${max / 3600}時間`;
+    if (min % 60 === 0 && max % 60 === 0) return `${min / 60}〜${max / 60}分`;
+    if (max < 60) return `${min}〜${max}秒`;
+    return `${formatDurationSeconds(min)}〜${formatDurationSeconds(max)}`;
+}
+
+/** 範囲の両端がちょうど分単位のときだけ1分刻みにする。 */
 export function timerRangeStep(duration: TimerDuration): number {
     return duration.minimumSeconds % 60 === 0 && duration.maximumSeconds % 60 === 0
         ? 60
         : 1;
 }
 
-/** Choose the step-aligned value nearest the middle of a timer range. */
+/** 範囲の中央に最も近い選択値を初期値とする。 */
 export function timerRangeMidpoint(duration: TimerDuration): number {
     const step = timerRangeStep(duration);
     const midpointSteps = Math.round(
@@ -69,35 +69,29 @@ export function timerRangeMidpoint(duration: TimerDuration): number {
     );
 }
 
-/**
- * Creates a unit map for converting time units to seconds
- * @param minutesLabel - Comma-separated labels for minutes (e.g., "m,min,minute,minutes")
- * @param hoursLabel - Comma-separated labels for hours (e.g., "h,hr,hrs,hour,hours")
- * @param secondsLabel - Comma-separated labels for seconds (e.g., "s,sec,second,seconds")
- * @returns A map of unit labels to their multiplier in seconds
- *
- * @example
- * const units = createUnitMap("m,min", "h,hr");
- * units["min"] // 60
- * units["hr"] // 3600
- */
-export function createUnitMap(
-    minutesLabel: string,
-    hoursLabel: string,
-    secondsLabel: string = DEFAULT_SECONDS_LABELS,
-): Record<string, number> {
-    const unitMap: Record<string, number> = {};
-
+/** 利用者の別名を追加しても標準単位と日本語の解釈は変えない。 */
+export function createUnitMap(minutesLabel = '', hoursLabel = '', secondsLabel = ''): Record<string, number> {
+    const unitMap: Record<string, number> = Object.create(null);
     addUnitLabels(unitMap, secondsLabel, 1);
     addUnitLabels(unitMap, minutesLabel, 60);
     addUnitLabels(unitMap, hoursLabel, 3600);
-
+    addUnitLabels(unitMap, DEFAULT_SECONDS_LABELS, 1);
+    addUnitLabels(unitMap, DEFAULT_MINUTES_LABELS, 60);
+    addUnitLabels(unitMap, DEFAULT_HOURS_LABELS, 3600);
     return unitMap;
+}
+
+export function timerUnitMap(settings: {
+    minutesLabel?: string;
+    hoursLabel?: string;
+    secondsLabel?: string;
+}): Record<string, number> {
+    return createUnitMap(settings.minutesLabel, settings.hoursLabel, settings.secondsLabel);
 }
 
 function addUnitLabels(unitMap: Record<string, number>, labels: string, multiplier: number): void {
     labels
-        .split(',')
+        .split(/[,、]/)
         .map(label => label.trim().toLowerCase())
         .filter(Boolean)
         .forEach(label => {
@@ -105,13 +99,7 @@ function addUnitLabels(unitMap: Record<string, number>, labels: string, multipli
         });
 }
 
-/**
- * Convert a Cooklang timer quantity to seconds.
- *
- * Cooklang represents spaced values such as `2 h` as structured numbers, but
- * compact values such as `2h` as text. Supporting both shapes here keeps the
- * renderer independent of that parser distinction. Ranges retain both bounds.
- */
+/** WASM が返す構造化された数値・範囲と、単位を続けて書いた文字列を同じ秒数にそろえる。 */
 export function timerDurationFromQuantity(
     quantity: TimerQuantityLike | null | undefined,
     unitMap: Record<string, number>,
@@ -120,7 +108,11 @@ export function timerDurationFromQuantity(
     if (!value) return null;
 
     if (value.type === 'text') {
-        return timerDurationFromText(String(value.value), unitMap);
+        const text = String(value.value).trim();
+        if (quantity.unit == null) return timerDurationFromText(text, unitMap);
+        // 「10〜15%分」は数値の範囲だが、「10分%h」のように単位が重なる場合は採用しない。
+        if (!/^[\d./と\s–—〜～-]+$/.test(text)) return null;
+        return timerDurationFromText(text + String(quantity.unit).trim(), unitMap);
     }
 
     const unit = quantity.unit;
@@ -145,20 +137,6 @@ export function timerDurationFromQuantity(
     return null;
 }
 
-function numberFromParserValue(value: unknown): number | null {
-    const parserValue = objectRecord(value);
-    if (!parserValue) return null;
-    if (parserValue.type === 'regular') return finiteNumber(parserValue.value);
-    if (parserValue.type !== 'fraction') return null;
-
-    const fraction = objectRecord(parserValue.value);
-    const denominator = finiteNumber(fraction?.den);
-    if (denominator === null || denominator === 0) return null;
-    const whole = finiteNumber(fraction?.whole) ?? 0;
-    const numerator = finiteNumber(fraction?.num) ?? 0;
-    return finiteNumber(whole + numerator / denominator);
-}
-
 function objectRecord(value: unknown): Record<string, unknown> | null {
     return typeof value === 'object' && value !== null
         ? value as Record<string, unknown>
@@ -174,7 +152,7 @@ function normalizedDuration(first: number, second: number = first): TimerDuratio
     if (!Number.isFinite(first) || !Number.isFinite(second)) return null;
     const minimumSeconds = Math.round(Math.min(first, second));
     const maximumSeconds = Math.round(Math.max(first, second));
-    if (minimumSeconds <= 0) return null;
+    if (minimumSeconds <= 0 || !Number.isSafeInteger(maximumSeconds)) return null;
     return { minimumSeconds, maximumSeconds };
 }
 
@@ -184,9 +162,10 @@ function timerDurationFromText(text: string, unitMap: Record<string, number>): T
         .map(escapeRegExp);
     if (units.length === 0) return null;
 
-    const numberPattern = '(?:\\d+\\s+\\d+\\/\\d+|\\d+\\/\\d+|(?:\\d+(?:\\.\\d+)?|\\.\\d+))';
+    // 部分一致で「約10分」などから都合のよい数字だけを取り出さない。
+    const numberPattern = '(?:\\d+(?:と|\\s+)\\d+\\/\\d+|\\d+\\/\\d+|(?:\\d+(?:\\.\\d+)?|\\.\\d+))';
     const tokenPattern = new RegExp(
-        `(${numberPattern})(?:\\s*[-–—]\\s*(${numberPattern}))?\\s*(${units.join('|')})`,
+        `(${numberPattern})(?:\\s*[-–—〜～]\\s*(${numberPattern}))?\\s*(${units.join('|')})`,
         'gi',
     );
 
@@ -214,7 +193,7 @@ function timerDurationFromText(text: string, unitMap: Record<string, number>): T
 }
 
 function numberFromText(value: string): number | null {
-    const mixed = value.trim().match(/^(?:(\d+)\s+)?(\d+)\/(\d+)$/);
+    const mixed = value.trim().match(/^(?:(\d+)(?:と|\s+))?(\d+)\/(\d+)$/);
     if (!mixed) return finiteNumber(value);
 
     const denominator = Number(mixed[3]);

@@ -9,10 +9,10 @@ export interface CookHighlightRange {
     classes: string;
 }
 
-/** An independent parse leaves Obsidian's Markdown syntax tree untouched. */
+/** 専用の構文木を作り、Obsidian の Markdown 構文木はそのまま使う。 */
 export function cookHighlightRanges(source: string): CookHighlightRange[] {
     const ranges: CookHighlightRange[] = [];
-    // Supply a parse context without installing a language in the host editor.
+    // ホスト側の言語を変更せず、解析用の状態をここで作る。
     const state = EditorState.create({ doc: source, extensions: [cooklang] });
     const tree = ensureSyntaxTree(state, source.length, 1000) ?? syntaxTree(state);
     highlightTree(tree, cooklangHighlighter, (from, to, classes) => {

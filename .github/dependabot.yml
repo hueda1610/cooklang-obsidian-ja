@@ -1,5 +1,5 @@
-# Dependabot configuration
-# Docs: https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+# Dependabot の設定
+# 設定項目の一覧 https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
 version: 2
 
 updates:
@@ -11,15 +11,15 @@ updates:
       cronjob: "0 9 1,15 * *"
     open-pull-requests-limit: 5
     ignore:
-      # obsidian pins these as exact peer dependencies; keep them in lockstep.
+      # obsidian が要求する peerDependencies と同じバージョンを維持する。
       - dependency-name: "@codemirror/state"
       - dependency-name: "@codemirror/view"
-      # Keep @types/node on the Node major we target (engines: >=24 <25).
+      # @types/node のメジャーバージョンを対象の Node.js（>=24 <25）に合わせる。
       - dependency-name: "@types/node"
         update-types:
           - version-update:semver-major
-      # TypeScript 7 (Go-native): svelte-check peers typescript ^5 || ^6, so npm ci fails.
-      # Revisit once svelte-check supports 7.
+      # svelte-check が typescript ^5 || ^6 を要求するため、TypeScript 7 では npm ci が失敗する。
+      # svelte-check が 7 に対応した時点で見直す。
       - dependency-name: "typescript"
         update-types:
           - version-update:semver-major

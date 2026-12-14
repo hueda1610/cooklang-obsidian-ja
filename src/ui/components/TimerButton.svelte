@@ -2,6 +2,7 @@
     import { onMount, tick } from 'svelte';
     import type { TimerSnapshot } from '../../services/TimerService';
     import {
+        formatDurationSeconds,
         formatTime,
         formatTimerDuration,
         timerRangeMidpoint,
@@ -36,8 +37,10 @@
     let sliderStep = $derived(timerRangeStep(duration));
     let sliderHelpId = $derived(`cook-timer-range-help-${timerKey.replace(/[^a-zA-Z0-9_-]/g, '-')}`);
     let displayTime = $derived(snapshot ? formatTime(snapshot.remaining) : formatTimerDuration(duration));
-    let action = $derived(status === 'running' ? 'Pause' : status === 'paused' ? 'Resume' : 'Start');
-    let accessibleLabel = $derived(`${action} ${label || 'timer'} (${displayTime})`);
+    let action = $derived(status === 'running' ? '一時停止' : status === 'paused' ? '再開' : '開始');
+    let timerName = $derived(label ? `タイマー「${label}」` : 'タイマー');
+    let spokenTime = $derived(snapshot ? formatDurationSeconds(snapshot.remaining) : displayTime);
+    let accessibleLabel = $derived(`${timerName}を${action}（${spokenTime}）`);
 
     onMount(() => {
         const unsubscribe = controller.subscribe(timerKey, value => {
@@ -122,18 +125,21 @@
     function positionPopover(): void {
         if (!buttonElement || !popoverElement) return;
 
-        const margin = 8;
-        const buttonRect = buttonElement.getBoundingClientRect();
+        // 本文の列に左右の余白がある。時間の選択欄もこの内側に収める。
+        const columns = buttonElement.closest('.cook-cols');
+        const margin = columns ? 0 : 8;
+        const anchor = popoverElement.parentElement ?? buttonElement;
+        const anchorRect = anchor.getBoundingClientRect();
         const popoverRect = popoverElement.getBoundingClientRect();
-        const pane = buttonElement.closest('.view-content, .workspace-leaf-content');
+        const pane = columns ?? buttonElement.closest('.cook-preview-view, .view-content, .workspace-leaf-content');
         const paneRect = pane?.getBoundingClientRect();
         const boundaryLeft = paneRect?.left ?? 0;
         const boundaryRight = paneRect?.right ?? window.innerWidth;
         const targetLeft = Math.min(
-            Math.max(buttonRect.left, boundaryLeft + margin),
+            Math.max(anchorRect.left, boundaryLeft + margin),
             Math.max(boundaryLeft + margin, boundaryRight - popoverRect.width - margin),
         );
-        popoverLeft = targetLeft - buttonRect.left;
+        popoverLeft = targetLeft - anchorRect.left;
     }
 
     function updateSelection(event: Event): void {
@@ -183,7 +189,7 @@
         try {
             slider.setPointerCapture(event.pointerId);
         } catch {
-            // The pointer may already have ended before a delayed WebView event.
+            // WebView のイベントが遅れ、すでにポインター操作が終了している場合がある。
         }
     }
 
@@ -196,9 +202,9 @@
         const slider = event.currentTarget as HTMLInputElement;
         releaseSliderPointer(slider, event.pointerId);
 
-        // Android WebView can retain the range input's implicit pointer capture
-        // when the input is removed during its pointerup handler, blocking later
-        // scroll gestures. Let pointer teardown finish before closing the selector.
+        // Android WebView では pointerup 中にスライダーを削除すると、
+        // 暗黙のポインターキャプチャが残ってスクロールできなくなることがある。
+        // 解放処理が終わった後に時間選択を閉じる。
         pendingPointerStart = window.setTimeout(() => {
             pendingPointerStart = undefined;
             startSelected();
@@ -211,8 +217,8 @@
     }
 
     function stopSliderTouchPropagation(event: TouchEvent): void {
-        // Some Obsidian mobile navigation paths still observe legacy touch events.
-        // Pointer events own the slider behavior; these listeners only isolate it.
+        // モバイル版 Obsidian の画面移動に使われるタッチイベントの伝播だけを止める。
+        // スライダーの操作はポインターイベントに任せる。
         event.stopPropagation();
     }
 
@@ -240,7 +246,7 @@
             <button
                 type="button"
                 class="cook-timer-reset-btn"
-                aria-label={`Reset ${label || 'timer'} timer`}
+                aria-label={`${timerName}をリセット`}
                 onclick={resetTimer}
             >↺</button>
         {/if}
@@ -270,7 +276,7 @@
             class:cook-timer-range-ready={selectorReady}
             role="dialog"
             tabindex="-1"
-            aria-label={`Choose duration for ${label || 'timer'}`}
+            aria-label={`${timerName}の時間を選択`}
             style={`left: ${popoverLeft}px;`}
         >
             <span class="cook-timer-range-header">
@@ -278,7 +284,7 @@
                 <button
                     type="button"
                     class="cook-timer-range-close"
-                    aria-label="Close timer range selector"
+                    aria-label="時間の選択を閉じる"
                     onclick={closeFromButton}
                 >×</button>
             </span>
@@ -291,8 +297,8 @@
                 max={duration.maximumSeconds}
                 step={sliderStep}
                 value={selectedSeconds}
-                aria-label={`Duration for ${label || 'timer'}`}
-                aria-valuetext={formatTime(selectedSeconds)}
+                aria-label={`${timerName}の時間`}
+                aria-valuetext={formatDurationSeconds(selectedSeconds)}
                 aria-describedby={sliderHelpId}
                 oninput={updateSelection}
                 onkeydown={handleSliderKeydown}
@@ -302,7 +308,7 @@
                 <span>{formatTime(duration.maximumSeconds)}</span>
             </span>
             <span id={sliderHelpId} class="cook-timer-range-help">
-                Release to start · Keyboard: Enter
+                指を離すかエンターキーで開始
             </span>
         </span>
     {/if}

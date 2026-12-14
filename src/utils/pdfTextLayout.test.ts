@@ -9,8 +9,10 @@ it.each([
     ['a\u0301b\u0301', 2, 'ltr', ['a\u0301', 'b\u0301']],
     ['מערבבים flour עם 1 minute to 2 minutes עכשיו', 25, 'rtl', ['מערבבים flour עם', '1 minute to 2 minutes', 'עכשיו']],
     ['Cook 豆腐 for 3-5 minutes.', 100, 'ltr', ['Cook 豆腐 for 3-5 minutes.']],
-])('wraps logical text without breaking graphemes or timers: %s', (text, width, direction, expected) => {
-    const timer = /1 minute to 2 minutes|3-5 minutes/.exec(text);
+    ['弱火にして10〜15分煮る。', 8, 'ltr', ['弱火にして', '10〜15分煮', 'る。']],
+    ['10〜15分そのまま置く。', 7, 'ltr', ['10〜15分そ', 'のまま置く。']],
+])('書記素と時間範囲を保って折り返す %s', (text, width, direction, expected) => {
+    const timer = /1 minute to 2 minutes|3-5 minutes|10〜15分/.exec(text);
     const lines = lineRanges(text, width, (a,b) => b-a, timer ? [[timer.index, timer.index + timer[0].length]] : []);
     expect(textDirection(text)).toBe(direction);
     expect(lines.map(([a,b]) => text.slice(a,b))).toEqual(expected);

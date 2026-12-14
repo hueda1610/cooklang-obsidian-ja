@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { CooklangRecipe } from '@cooklang/cooklang';
-import { getAdditionalMetadata } from './metadataEntries';
+import { getAdditionalMetadata, metadataLabel } from './metadataEntries';
 
 function recipe(
-    metadata: Array<[string, string]>,
+    metadata: Array<[string, unknown]>,
     fields: Partial<CooklangRecipe> = {},
 ): CooklangRecipe {
     return {
@@ -14,6 +14,18 @@ function recipe(
 }
 
 describe('getAdditionalMetadata', () => {
+    it('雛形の空欄と識別子は非表示にし、真偽値と既知の表示名だけを翻訳する', () => {
+        expect(getAdditionalMetadata(recipe([
+            ['recipe', true], ['title', ''], ['servings', null], ['tags', []], ['image', ''],
+            ['done', false], ['time', '10〜15分'], ['MyField', 'Jane'],
+        ]))).toEqual([{ key: 'done', value: '未完了' }, { key: 'MyField', value: 'Jane' }]);
+        expect(getAdditionalMetadata(recipe([['done', 'true']]))).toEqual([{ key: 'done', value: 'true' }]);
+        expect(metadataLabel('done')).toBe('完了状態');
+        expect(metadataLabel('MyField')).toBe('MyField');
+        expect(metadataLabel('__proto__')).toBe('__proto__');
+    });
+
+
     it('omits canonical metadata that is represented elsewhere in the preview', () => {
         const result = getAdditionalMetadata(recipe([
             ['title', 'Dinner'],

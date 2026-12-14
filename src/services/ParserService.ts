@@ -1,31 +1,16 @@
-/**
- * Parser Service - Handles WASM initialization and recipe parsing
- *
- * This service encapsulates Cooklang WASM parser initialization and provides
- * a clean API for parsing recipe content. Uses singleton pattern to ensure
- * WASM is initialized only once across all recipe views.
- */
-
 import type { CooklangRecipe } from '@cooklang/cooklang';
 import * as wasmBindings from '@cooklang/cooklang/pkg/cooklang_wasm_bg.js';
 import { default as wasmbin } from '@cooklang/cooklang/pkg/cooklang_wasm_bg.wasm';
 import { CooklangRecipe as CooklangRecipeClass } from '@cooklang/cooklang';
+import { prepareRecipeForParser } from '../utils/japaneseQuantities';
 
-/**
- * Parser interface wrapping the raw WASM parser
- */
 interface Parser {
-    parse: (input: string, scale?: number | null) => [CooklangRecipe, any];
+    parse: (input: string, scale?: number | null) => [CooklangRecipe, string];
     units: boolean;
     extensions: number;
 }
 
-/**
- * ParserService - Singleton service for Cooklang recipe parsing
- *
- * Global WASM initialization is shared across all instances to prevent
- * memory corruption when opening multiple recipe views.
- */
+/** WASM の状態は全ビューで共有するため、初期化とパーサーの生成を一度だけ行う。 */
 class ParserService {
     private static instance: ParserService;
     private wasmInitPromise: Promise<void> | null = null;
@@ -33,9 +18,6 @@ class ParserService {
 
     private constructor() {}
 
-    /**
-     * Get singleton instance
-     */
     public static getInstance(): ParserService {
         if (!ParserService.instance) {
             ParserService.instance = new ParserService();
@@ -43,21 +25,14 @@ class ParserService {
         return ParserService.instance;
     }
 
-    /**
-     * Initialize WASM and create parser instance
-     * Safe to call multiple times - initialization happens only once
-     *
-     * @throws Error if WASM initialization fails
-     */
+    /** 初期化中に呼ばれた場合も、先に始まった処理の完了を待つ。 */
     public async initialize(): Promise<void> {
-        // If already initializing or initialized, return existing promise
         if (this.wasmInitPromise) {
             return this.wasmInitPromise;
         }
 
         this.wasmInitPromise = (async () => {
             try {
-                // Get the WASM Module from Rollup
                 let wasmModule;
                 if (typeof wasmbin === 'function') {
                     wasmModule = await wasmbin();
@@ -65,29 +40,17 @@ class ParserService {
                     wasmModule = wasmbin;
                 }
 
-                // Provide the entire wasm-bindgen glue module as the import
-                // namespace. The wasm only pulls the functions it needs, so
-                // passing everything keeps this resilient to wasm-bindgen build
-                // changes (e.g. glue symbols that get added/removed/renamed
-                // between versions) instead of hand-listing a fragile subset.
+                // wasm-bindgen の生成する関数名は版によって変わるため、名前空間ごと渡す。
                 const imports = {
                     './cooklang_wasm_bg.js': wasmBindings as unknown as WebAssembly.ModuleImports
                 };
 
-                // Instantiate the WASM module
-                // Note: When passed a Module, WebAssembly.instantiate returns an Instance directly
-                // TypeScript types are incorrect for this overload, so we cast through any
-                const wasmInstance = await WebAssembly.instantiate(wasmModule, imports) as any as WebAssembly.Instance;
-
-                // Set the WASM exports for the bindings to use (this is global state)
+                // Module を渡す場合はインスタンスが直接返る。
+                const wasmInstance = await WebAssembly.instantiate(wasmModule, imports) as unknown as WebAssembly.Instance;
                 wasmBindings.__wbg_set_wasm(wasmInstance.exports);
 
-                // Run wasm-bindgen's start (initialises the externref table, etc.)
-                // when the build exports it. Older builds exposed
-                // __wbindgen_init_externref_table on the glue; current builds run
-                // __wbindgen_start from the instance instead. Guarded so it works
-                // either way.
-                const wasmExports = wasmInstance.exports as any;
+                // 新旧 wasm-bindgen の初期化手順に対応する。
+                const wasmExports = wasmInstance.exports;
                 if (typeof wasmExports.__wbindgen_start === 'function') {
                     wasmExports.__wbindgen_start();
                 } else {
@@ -100,13 +63,10 @@ class ParserService {
                     }
                 }
 
-                // Create the parser instance (using the shared WASM instance)
                 const rawParser = new wasmBindings.Parser();
-
-                // Create a wrapper that uses the library's CooklangRecipe wrapper
                 this.parser = {
                     parse: (input: string, scale?: number | null) => {
-                        const raw = rawParser.parse(input, scale);
+                        const raw = rawParser.parse(prepareRecipeForParser(input, rawParser), scale);
                         return [
                             new CooklangRecipeClass(
                                 raw,
@@ -130,43 +90,30 @@ class ParserService {
                     }
                 };
             } catch (error) {
-                console.error('Failed to initialize Cooklang parser:', error);
-                this.wasmInitPromise = null; // Allow retry on failure
-                throw error;
+                console.error('Cooklang パーサーの初期化に失敗しました。', error);
+                this.wasmInitPromise = null; // 失敗した場合は再試行を許す。
+                throw new Error('Cooklang パーサーを読み込めませんでした。');
             }
         })();
 
         return this.wasmInitPromise;
     }
 
-    /**
-     * Parse recipe content
-     * @param content - Raw recipe text
-     * @param scale - Optional scaling factor
-     * @returns Tuple of [parsed recipe, report]
-     * @throws Error if parser is not initialized
-     */
-    public parse(content: string, scale?: number | null): [CooklangRecipe, any] {
+    /** レシピとパーサーの診断情報を返す。倍率を省略した場合は元の分量で解析する。 */
+    public parse(content: string, scale?: number | null): [CooklangRecipe, string] {
         if (!this.parser) {
-            throw new Error('Parser not initialized. Call initialize() first.');
+            throw new Error('Cooklang パーサーの初期化が完了していません。');
         }
         return this.parser.parse(content, scale);
     }
 
-    /**
-     * Check if parser is ready
-     */
     public isReady(): boolean {
         return this.parser !== null;
     }
 
-    /**
-     * Get the parser instance (for advanced usage)
-     */
     public getParser(): Parser | null {
         return this.parser;
     }
 }
 
-// Export singleton instance
 export const parserService = ParserService.getInstance();

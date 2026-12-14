@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { loadSettings } from './cooklangSettings';
+import { newRecipeContent, RECIPE_FORMATS } from './recipeFiles';
+import { defaultRecipeTemplate, parseTemplateTags } from './recipeTemplate';
+
+describe('新規レシピの設定', () => {
+    it.each([null, {}, { defaultRecipeFormat: 'txt' }])('新規・欠損・不正な設定は .md を使う %j', data => {
+        expect(loadSettings(data).defaultRecipeFormat).toBe('md');
+    });
+
+    it.each(RECIPE_FORMATS)('以前の .%s 設定を保って不足する初期値を補う', defaultRecipeFormat => {
+        const old = {
+            defaultRecipeFormat, defaultView: 'preview', lineWrap: true,
+            minutesLabel: '分間', methodLabel: 'Steps', pdfFontPath: 'Fonts/本文.ttf',
+            showImages: false, lastSeenVersion: '0.15.0',
+        };
+        const settings = loadSettings(old);
+        expect(settings).toMatchObject({
+            defaultRecipeFormat, defaultView: 'preview', minutesLabel: '分間', methodLabel: 'Steps',
+            pdfFontPath: 'Fonts/本文.ttf', showImages: false, lastSeenVersion: '0.15.0',
+            recipeTemplate: defaultRecipeTemplate(),
+        });
+        expect(settings).not.toHaveProperty('lineWrap');
+    });
+
+    it('選択状態と初期値を JSON に保存して読み直しても同じ YAML になる', () => {
+        const settings = loadSettings(null);
+        const template = settings.recipeTemplate;
+        template.title.value = '鶏肉の照り焼き';
+        template.servings.value = 3;
+        template.tags.value = parseTemplateTags(' 和食 , 夕食、 鶏肉，, ');
+        template.image.enabled = false;
+        template.image.value = 'https://example.com/dinner.png';
+        template.done.value = true;
+        const reloaded = loadSettings(JSON.parse(JSON.stringify(settings)));
+        expect(reloaded).toEqual(settings);
+        expect(newRecipeContent(reloaded.defaultRecipeFormat, reloaded.recipeTemplate)).toBe(
+            '---\nrecipe: true\ntitle: "鶏肉の照り焼き"\nservings: 3\ntags: ["和食","夕食","鶏肉"]\ndone: true\n---\n\n',
+        );
+        expect(loadSettings(null).recipeTemplate.tags.value).toEqual([]);
+    });
+
+    it('欠けた設定を項目ごとに補い、無効な型や想定外のキーを取り込まない', () => {
+        const settings = loadSettings({ recipeTemplate: {
+            recipe: { enabled: false, value: false },
+            title: { enabled: false, value: 12 },
+            servings: { value: 1000 },
+            tags: { value: ['dinner', 2] },
+            done: { enabled: 'false', value: 'false' },
+        } });
+        expect(settings.recipeTemplate).toEqual({
+            ...defaultRecipeTemplate(),
+            title: { enabled: false, value: '' },
+            servings: { enabled: true, value: 1000 },
+        });
+        expect(newRecipeContent('md', settings.recipeTemplate)).toContain('recipe: true\n');
+    });
+
+    it.each([0, -1, 1.5, 1001, Infinity, NaN, '4', '4人'])('無効な人数 %s は空欄に戻す', value => {
+        const settings = loadSettings({ recipeTemplate: { servings: { value } } });
+        expect(settings.recipeTemplate.servings.value).toBeNull();
+    });
+});

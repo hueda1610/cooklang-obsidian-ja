@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { getSections, normalizeNoteText } from './sectionHelpers';
 
-// Minimal recipe shaped like CooklangRecipe (only fields getSections reads)
+// getSections が参照する CooklangRecipe の項目だけを用意する。
 function makeRecipe() {
     return {
         ingredients: [{ name: 'paste' }, { name: 'coconut milk' }],

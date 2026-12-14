@@ -19,7 +19,7 @@ function commitExists(ref) {
 const explicitFrom = process.env.COMMITLINT_FROM?.trim();
 const base = explicitFrom || ['origin/main', 'main'].find(commitExists);
 if (!base) {
-    console.error('No commitlint base ref found. Fetch origin/main, or set COMMITLINT_FROM.');
+    console.error('比較元がありません。origin/main を取得するか、COMMITLINT_FROM を指定してください。');
     process.exit(1);
 }
 
@@ -31,7 +31,7 @@ if (listed.status !== 0) {
 
 const count = Number(listed.stdout.trim());
 if (count === 0) {
-    console.log(`No commits to lint (${base}..HEAD).`);
+    console.log(`検査するコミットはありません（${base}..HEAD）。`);
     process.exit(0);
 }
 

@@ -1,30 +1,52 @@
-import { PDFDocument, StandardFonts, rgb, encodeToBase64, escapeRegExp, type PDFFont, type PDFPage, type PDFImage, type RGB } from 'pdf-lib';
+import { PDFDict, PDFDocument, StandardFonts, rgb, encodeToBase64, escapeRegExp, type PDFFont, type PDFPage, type PDFImage, type RGB } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { recipeSections, recipePdfDetails, type TextRange } from '../utils/recipePdfModel';
 import { bidi, lineRanges, textDirection } from '../utils/pdfTextLayout';
+import { timerUnitMap } from '../utils/timeFormatters';
+import { declareOpenTypeFont } from './pdfFont';
 import type { RecipeRenderModel } from '../ui/types';
 
 type Model = Pick<RecipeRenderModel, 'recipe' | 'file'> & {
     state?: Pick<RecipeRenderModel['state'], 'scale' | 'displayServings'>;
-    settings?: Pick<RecipeRenderModel['settings'], 'showQuantitiesInline'>;
+    settings?: Partial<Pick<RecipeRenderModel['settings'], 'showQuantitiesInline' | 'hoursLabel' | 'minutesLabel' | 'secondsLabel'>>;
 };
 type Line = (x: number, y: number) => Promise<void>;
 type Block = { lines: Line[]; note?: boolean; number?: number };
 const muted = rgb(.35,.33,.32), ink = rgb(.15,.14,.14), accent = rgb(.31,.40,.48), ingredient = rgb(.29,.23,.20);
 const left = 43, right = 569, bottom = 49, method = 230, indent = 20, full = right - left;
-const duration = /\b\d+(?:[./]\d+)?(?:\s+\d+\/\d+)?(?:\s*[-–—]\s*\d+(?:[./]\d+)?)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)\b/;
+const duration = /\b\d+(?:[./]\d+)?(?:\s+\d+\/\d+)?(?:\s*[-–—〜～]\s*\d+(?:[./]\d+)?)?\s*(?:(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)\b|時間|分|秒)/;
 const timedPhrase = new RegExp(duration.source + '(?:\\s+(?:to|[-–—])\\s+' + duration.source + ')*', 'gi');
 
-export async function createPdf({ recipe, file, state, settings }: Model, fonts?: { regular: Uint8Array; bold?: Uint8Array }) {
+type PdfFonts = { regular: Uint8Array; bold?: Uint8Array };
+const fontHelp = '設定の「PDFの書き出し」で保管庫内の日本語対応フォント（.ttf または .otf）を選び直してください。';
+const isOpenType = (bytes: Uint8Array) => String.fromCharCode(...bytes.subarray(0, 4)) === 'OTTO';
+
+export async function createPdf(model: Model, fonts?: PdfFonts) {
+    try {
+        return await renderPdf(model, fonts);
+    } catch (error) {
+        console.error('PDFの作成に失敗しました。', error);
+        throw new Error('PDFの文字を描画できませんでした。' + fontHelp);
+    }
+}
+
+async function renderPdf({ recipe, file, state, settings }: Model, fonts?: PdfFonts) {
     const pdf = await PDFDocument.create();
-    const title = recipe.title || (file?.basename ?? 'Recipe').replace(/\.cook$/i, '');
+    const title = recipe.title || (file?.basename ?? 'レシピ').replace(/\.cook$/i, '');
     pdf.setTitle(title);
-    pdf.setCreator('Cooklang PDF');
+    pdf.setCreator('Cooklang エディタ');
+    pdf.setLanguage('ja');
     if (fonts) pdf.registerFontkit(fontkit);
-    const faces = fonts ? [fonts.regular, fonts.bold ?? fonts.regular] : [];
-    const body = await pdf.embedFont(faces[0] ?? StandardFonts.Helvetica, { subset: true });
-    const bold = await pdf.embedFont(faces[1] ?? StandardFonts.HelveticaBold, { subset: true });
-    const coverage = new Map([body, bold].map(font => [font, new Set(font.getCharacterSet())]));
+    const faces = fonts ? [fonts.regular, ...(fonts.bold ? [fonts.bold] : [])] : [];
+    // fontkit で CFF の日本語フォントをサブセット化すると空白になる場合がある。
+    // OpenType は全体を埋め込み、太字の指定がなければ重複して埋め込まない。
+    // 地域別の代替字形に変わった数字は PDF の文字対応表から抜けることがある。
+    const embed = (bytes: Uint8Array) => pdf.embedFont(bytes, isOpenType(bytes)
+        ? { subset: false, features: { locl: false } }
+        : { subset: true });
+    const body = fonts ? await embed(fonts.regular) : await pdf.embedFont(StandardFonts.Helvetica);
+    const bold = fonts ? (fonts.bold ? await embed(fonts.bold) : body) : await pdf.embedFont(StandardFonts.HelveticaBold);
+    const coverage = new Map([...new Set([body, bold])].map(font => [font, new Set(font.getCharacterSet())]));
     const family = fonts ? 'cook-pdf-' + Math.random().toString(36).slice(2) : 'sans-serif';
     const images = new Map<string, PDFImage>();
     let page: PDFPage, y = 735, svgFonts: string | undefined;
@@ -36,61 +58,58 @@ export async function createPdf({ recipe, file, state, settings }: Model, fonts?
             const overlaps = ([start,end]: TextRange) => start < b && end > a;
             return times.some(overlaps) ? accent : names.some(overlaps) ? ingredient : null;
         };
-        const words = (a: number, b: number) => Array.from(text.slice(a,b).matchAll(/\S+/gu), ({index, 0: word}) => {
-            const mark = tint(a + index, a + index + word.length);
-            return { word, face: mark ? bold : font, color: mark ?? color };
+        // 日本語のように空白で区切らない文でも、材料名と時間だけを強調する。
+        const edges = [...new Set([...times, ...names].flat())].sort((a,b) => a-b);
+        const runs = (a: number, b: number) => [...edges.filter(i => i > a && i < b), b].map((end, i, ends) => {
+            const start = ends[i - 1] ?? a;
+            return { text: text.slice(start, end), mark: tint(start, end) };
         });
-        if (!bidi.test(text) && words(0, text.length).every(({word, face}) =>
-            Array.from(word).every(c => coverage.get(face)!.has(c.codePointAt(0)!)))) {
-            const gap = font.widthOfTextAtSize(' ', size);
+        if (!bidi.test(text) && runs(0, text.length).every(run =>
+            Array.from(run.text).every(c => coverage.get(run.mark ? bold : font)!.has(c.codePointAt(0)!)))) {
             function print(a: number, b: number, x?: number, y?: number) {
-                let offset = -gap;
-                for (const {word, face, color} of words(a,b)) {
-                    offset += gap;
-                    if (x != null) page.drawText(word, { x: x + offset, y, size, font: face, color });
-                    offset += face.widthOfTextAtSize(word, size);
+                let offset = 0;
+                for (const run of runs(a,b)) {
+                    const face = run.mark ? bold : font;
+                    if (x != null) page.drawText(run.text, { x: x + offset, y, size, font: face, color: run.mark ?? color });
+                    offset += face.widthOfTextAtSize(run.text, size);
                 }
                 return offset;
             }
             return lineRanges(text, width, print, times).map(([a,b]) => async (x,y) => { print(a,b,x,y); });
         }
 
-        // Shape whole logical lines so bidi and joining scripts retain context across styles.
+        // 字形が足りない行や双方向の文は行単位で描画し、文字のつながりを保つ。
         const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('Canvas text rendering is unavailable.');
+        if (!ctx) throw new Error('端末の文字描画機能を利用できません。');
         const direction = textDirection(text), rtl = direction === 'rtl', px = size * 3;
         const face = (heavy: boolean) => (heavy ? 'bold ' : '') + px + 'px ' + family;
-        const edges = [...new Set([...times, ...names].flat())].sort((a,b) => a-b);
-        const runs = (a: number, b: number) => [...edges.filter(i => i > a && i < b), b].map((end, i, ends) => {
-            const start = ends[i - 1] ?? a;
-            return { text: text.slice(start, end), mark: tint(start, end) };
-        });
-        const pixels = (value: string, heavy = font === bold) => {
+        const heading = font === bold && font !== body;
+        const pixels = (value: string, heavy = heading) => {
             ctx.font = face(heavy);
             return ctx.measureText(value).width;
         };
         const measure = (a: number, b: number) => runs(a,b).reduce((w, run) =>
             run.mark ? w - pixels(run.text) + pixels(run.text, true) : w, pixels(text.slice(a,b))) / 3;
         return lineRanges(text, width - 2, measure, times).map(([a,b]) => async (x,y) => {
-            const parts = runs(a,b), key = JSON.stringify([parts, font.name, size, direction]);
+            const parts = runs(a,b), key = JSON.stringify([parts, font.name, size, direction, color]);
             const w = (Math.ceil(measure(a,b) * 3) + 6) / 3, h = Math.ceil(size * 4.5) / 3;
             let image = images.get(key);
             if (!image) {
                 Object.assign(canvas, { width: w * 3, height: h * 3 });
                 const origin = rtl ? canvas.width - 3 : 3;
+                const fill = ({red,green,blue}: RGB) => 'rgb(' + [red,green,blue].map(v => Math.round(v * 255)) + ')';
                 if (parts.some(run => run.mark)) {
                     svgFonts ??= faces.map((bytes, i) =>
-                        `@font-face{font-family:${family};font-weight:${i ? 700 : 400};src:url(data:font/ttf;base64,${encodeToBase64(bytes)})}`).join('');
-                    const fill = ({red,green,blue}: RGB) => `rgb(${[red,green,blue].map(v => Math.round(v * 255))})`;
+                        `@font-face{font-family:${family};font-weight:${i ? 700 : 400};src:url(data:font/${isOpenType(bytes) ? 'otf' : 'ttf'};base64,${encodeToBase64(bytes)})}`).join('');
                     const spans = parts.map(({text, mark}) =>
-                        `<tspan font-weight="${mark || font === bold ? 700 : 400}" fill="${fill(mark ?? ink)}">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</tspan>`).join('');
+                        `<tspan font-weight="${mark || heading ? 700 : 400}" fill="${fill(mark ?? color)}">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</tspan>`).join('');
                     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}"><style>${svgFonts}</style><text x="${origin}" y="${px}" font-family="${family}" font-size="${px}" direction="${direction}" text-anchor="start" xml:space="preserve">${spans}</text></svg>`;
                     const source = new Image();
                     source.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
                     await source.decode();
                     ctx.drawImage(source, 0, 0);
                 } else {
-                    Object.assign(ctx, { font: face(font === bold), fillStyle: '#262424', direction, textAlign: rtl ? 'right' : 'left' });
+                    Object.assign(ctx, { font: face(heading), fillStyle: fill(color), direction, textAlign: rtl ? 'right' : 'left' });
                     ctx.fillText(text.slice(a,b), origin, px);
                 }
                 image = await pdf.embedPng(canvas.toDataURL());
@@ -118,8 +137,8 @@ export async function createPdf({ recipe, file, state, settings }: Model, fonts?
     }
     const note = (text: string, width: number): Block => ({ note: true, lines: text.split(/\r?\n/).flatMap(line =>
         line.trim() ? wrap(line, body, 10, width - 16) : [async () => {}]) });
-    const label = (text: string, x: number, y: number) => page.drawText(text, { x, y, font: bold, size: 9.5, color: accent });
-    // Consume only the lines that fit; each column resumes independently on the next page.
+    const label = (text: string, x: number, y: number) => wrap(text, bold, 9.5, full, accent)[0](x, y);
+    // 各列で収まる行だけを描画し、残りを次のページに送る。
     async function column(blocks: Block[], x: number, leading: number) {
         let pos = y;
         while (blocks.length) {
@@ -135,7 +154,7 @@ export async function createPdf({ recipe, file, state, settings }: Model, fonts?
                 page.drawRectangle({ ...box, width: 1.7, color: accent });
                 pos = top - 17;
             }
-            if (number) label(number + '.', x - indent, pos);
+            if (number) await label(number + '.', x - indent, pos);
             delete blocks[0].number;
             for (const [i, draw] of chunk.entries()) await draw(x + (note ? 9 : 0), pos - i * advance);
             pos -= chunk.length * advance;
@@ -162,7 +181,8 @@ export async function createPdf({ recipe, file, state, settings }: Model, fonts?
         if (details) await paragraph(details, bold, 10, 17, accent);
         if (recipe.description) await paragraph(recipe.description, body, 10, 13);
         y -= 3;
-        for (const { name, entries, ingredients } of recipeSections(recipe, settings?.showQuantitiesInline)) {
+        const units = settings && timerUnitMap(settings);
+        for (const { name, entries, ingredients } of recipeSections(recipe, settings?.showQuantitiesInline, units)) {
             const opening: Block[] = [], steps: Block[] = [];
             for (const entry of entries) {
                 if (entry.type === 'step') steps.push({ number: entry.number,
@@ -189,13 +209,13 @@ export async function createPdf({ recipe, file, state, settings }: Model, fonts?
             if (!name) await divider();
             await room(46);
             while (items.length || steps.length) {
-                label('Ingredients', left, y);
-                label('Method', method, y);
+                await label('材料', left, y);
+                await label('作り方', method, y);
                 y -= 17;
                 y = Math.min(await column(items, left, 14), await column(steps, method + indent, 15.5));
                 if (!items.length && !steps.length) break;
                 await newPage();
-                if (name) await paragraph(name + ' (continued)', bold, 14, 20);
+                if (name) await paragraph(name + '（続き）', bold, 14, 20);
             }
         }
         const pages = pdf.getPages();
@@ -203,6 +223,13 @@ export async function createPdf({ recipe, file, state, settings }: Model, fonts?
             const text = (i + 1) + ' / ' + pages.length;
             p.drawText(text, { x:right - body.widthOfTextAtSize(text,9), y:26, size:9, font:body, color:muted });
         });
+        // 全ページの使用字形が確定した時点で辞書を調整する。
+        for (const [index, bytes] of faces.entries()) {
+            if (!isOpenType(bytes)) continue;
+            const font = index === 0 ? body : bold;
+            await font.embed();
+            declareOpenTypeFont(pdf.context.lookup(font.ref, PDFDict));
+        }
         return await pdf.save();
     } finally {
         for (const face of loaded) document.fonts.delete(face);

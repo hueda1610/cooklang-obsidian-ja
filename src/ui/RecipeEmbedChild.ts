@@ -33,7 +33,7 @@ export class RecipeEmbedChild extends MarkdownRenderChild {
         });
         this.session = new RecipeEmbedSession({
             read: () => source !== undefined ? Promise.resolve(source)
-                : file ? app.vault.read(file) : Promise.reject(new Error('Recipe file is missing.')),
+                : file ? app.vault.read(file) : Promise.reject(new Error('レシピファイルが見つかりません。')),
             initialize: () => parserService.initialize(),
             parse: text => parserService.parse(text)[0],
             model: recipe => ({

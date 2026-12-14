@@ -1,7 +1,4 @@
-/**
- * Normalizes the Cooklang parser's loosely typed canonical image metadata.
- * The specification permits either one URL or an array of URLs.
- */
+/** Cooklang の image は文字列と配列の両方を受け付ける。 */
 import { getSafeExternalUrl } from './urlValidators';
 import { recipeImageBasenames } from './recipeFiles';
 

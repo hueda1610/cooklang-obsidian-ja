@@ -1,11 +1,11 @@
-# Intellij
+# IntelliJ IDEA の設定
 *.iml
 .idea
 
 # npm
 node_modules
 
-# build
+# ビルド生成物とローカル設定
 main.js
 styles.css
 *.js.map
@@ -14,8 +14,8 @@ data.json
 
 .DS_Store
 
-# Superpowers brainstorm scratch
+# Superpowers の検討用ファイル
 .superpowers/
 
-# tsc outDir
+# tsc の出力フォルダー
 build/

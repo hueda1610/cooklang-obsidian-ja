@@ -3,7 +3,7 @@ export interface RecipeLeaf {
     getViewState(): { type: string; state?: Record<string, unknown> };
 }
 
-/** Session-only routing choices; no view state or file content is persisted here. */
+/** セッション中の表示先だけを決める。ビューの状態やファイル内容は保存しない。 */
 export class RecipeViewRouter<L extends RecipeLeaf> {
     private native = new WeakMap<L, string>();
     private automatic = new WeakMap<L, string>();
@@ -43,7 +43,7 @@ export class RecipeViewRouter<L extends RecipeLeaf> {
 
     private schedule(leaf: L): void {
         if (this.disposed || this.scheduled.has(leaf)) return;
-        // Navigation and rendering must get a browser task between attempts.
+        // 再試行の前に、ブラウザーが移動や描画を処理できるようにする。
         this.scheduled.set(leaf, setTimeout(() => {
             this.scheduled.delete(leaf);
             void this.route(leaf);
@@ -98,7 +98,7 @@ export class RecipeViewRouter<L extends RecipeLeaf> {
         };
         let retry = false;
         try {
-            // Allow concurrent navigation/metadata events to settle, then verify the target.
+            // 同時に発生した移動やメタデータ更新を待って対象を再確認する。
             await Promise.resolve();
             if (!isCurrent()) { retry = true; return; }
             if (type === 'cook') this.automatic.set(leaf, path);
@@ -106,10 +106,10 @@ export class RecipeViewRouter<L extends RecipeLeaf> {
             await this.switchView(leaf, type, path, isCurrent);
             const current = leaf.getViewState();
             if (current.type === type && current.state?.file === path) {
-                // Consume the default only after navigation has actually settled.
+                // 移動先が確定した時点で既定の表示方法を適用済みにする。
                 this.seen.set(leaf, path);
             } else if (isCurrent()) {
-                // A no-op switch must not keep retrying an unchanged view.
+                // ビューが変わらなかった場合は切り替えを繰り返さない。
                 this.automatic.delete(leaf);
                 this.seen.set(leaf, path);
             } else {
@@ -117,7 +117,7 @@ export class RecipeViewRouter<L extends RecipeLeaf> {
             }
         } catch (error) {
             this.automatic.delete(leaf);
-            // A failed switch should not be retried on every metadata event.
+            // 切り替えに失敗したら、メタデータの更新ごとに再試行しない。
             if (leaf.getViewState().state?.file === path) this.seen.set(leaf, path);
             this.onError(error);
         } finally {

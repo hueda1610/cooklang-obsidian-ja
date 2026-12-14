@@ -6,8 +6,8 @@ import { svelteTesting } from '@testing-library/svelte/vite';
 export default defineConfig({
     plugins: [svelte(), svelteTesting({ autoCleanup: false })],
     resolve: {
-        // The published Obsidian package contains type declarations only, so
-        // provide its tiny runtime surface when unit tests import plugin code.
+        // 公開版の Obsidian パッケージは型定義のみ。
+        // 単体テストで必要な実行時の API をここで補う。
         alias: {
             obsidian: fileURLToPath(new URL('./src/test/obsidianMock.ts', import.meta.url)),
         },

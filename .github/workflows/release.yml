@@ -36,8 +36,8 @@ jobs:
         id: release
         uses: googleapis/release-please-action@v5
 
-      # Another push may finish first and create the release from this run.
-      # Build the tagged commit instead of reusing this run's earlier build.
+      # 別のプッシュの処理が先に終わり、今回の実行でそのリリースが作成される場合がある。
+      # タグが指すコミットを改めてビルドする。
       - name: Check out release commit
         if: ${{ steps.release.outputs.release_created == 'true' }}
         uses: actions/checkout@v7

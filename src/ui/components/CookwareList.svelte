@@ -8,7 +8,7 @@
 
 {#if model.settings.showCookwareList && cookware.length}
     <section class="cook-cookware">
-        <h2 class="cook-section-title">{model.settings.cookwareLabel || 'Cookware'}</h2>
+        <h2 class="cook-section-title">{model.settings.cookwareLabel || '調理器具'}</h2>
         <ul class="cook-cookware-list">
             {#each cookware as item}
                 <li class="cook-cookware-item">

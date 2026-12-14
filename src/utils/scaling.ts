@@ -1,33 +1,28 @@
-/**
- * Pure servings-scaling math used by the scaler bar and CookView.
- */
-
-// `@cooklang/cooklang` does not re-export its `Servings` type, so mirror it
-// locally (it is `number | string`).
-type Servings = number | string;
+// ライブラリの型には含まれないが、空の servings は実行時に null となる。
+type Servings = number | string | null;
 
 export interface RecipeReferenceScaleRequest {
     quantity: number;
     unit: string | null;
 }
 
-/** Numeric base servings from recipe metadata, defaulting to one when omitted. */
+/** 未指定なら1人分を基準にする。 */
 export function parseServingsValue(servings: Servings | undefined): number | null {
-    if (servings === undefined) return 1;
+    if (servings == null) return 1;
     if (typeof servings === 'number') {
-        return servings > 0 ? servings : null;
+        return Number.isFinite(servings) && servings > 0 ? servings : null;
     }
     if (typeof servings === 'string') {
-        const match = servings.match(/^\s*(\d+(?:\.\d+)?)/);
+        const match = servings.match(/^\s*(\d+(?:\.\d+)?)\s*(?:\p{L}[^\d]*)?$/u);
         if (match) {
             const n = parseFloat(match[1]);
-            if (n > 0) return n;
+            if (Number.isFinite(n) && n > 0) return n;
         }
     }
     return null;
 }
 
-/** Scale factor to pass to the parser: target / base. */
+/** パーサーに渡す倍率は指定人数を基準人数で割った値。 */
 export function computeScale(targetServings: number, baseServings: number): number {
     if (baseServings <= 0) return 1;
     return targetServings / baseServings;
@@ -52,7 +47,7 @@ function normalizedUnit(unit: string): string {
     return unit.trim().toLowerCase().replace(/s$/, '');
 }
 
-/** Resolve a reference quantity to the scale factor for the target recipe. */
+/** 参照元で指定した分量から参照先の倍率を求める。 */
 export function computeReferenceScale(
     request: RecipeReferenceScaleRequest | null,
     servings: Servings | undefined,
@@ -72,26 +67,21 @@ export function computeReferenceScale(
         : 1;
 }
 
-/** Clamp a servings count within sane bounds without discarding fractions. */
+/** 小数部分を残したまま表示可能な人数に制限する。 */
 export function clampServings(value: number, min = 1, max = 1000): number {
     return Math.max(min, Math.min(max, value));
 }
 
 export interface ServingsState {
-    /** Unscaled base servings from recipe metadata, or null when not numeric. */
+    /** 倍率適用前の人数。数値化できなければ null。 */
     baseServings: number | null;
-    /** Servings shown to the user at the current scale, or null when no base. */
+    /** 倍率適用後の表示人数。基準がなければ null。 */
     displayServings: number | null;
 }
 
 /**
- * Derive the servings shown in the scaler from the UNSCALED base servings and
- * the current scale.
- *
- * `baseServings` must come from a scale-1 parse: the Cooklang parser scales (and
- * rounds) the `servings` metadata, so reading servings off a recipe parsed at
- * `scale` and multiplying by `scale` again squares the factor — the bug behind
- * issue #83 (×4 only doubled quantities, and targets like ×2/×6 were skipped).
+ * パーサーは人数にも倍率を掛けて丸める。倍率の二重適用を防ぐため、
+ * 基準人数は必ず等倍の解析結果から取得する（#83）。
  */
 export function deriveServingsState(baseServings: number | null, scale: number): ServingsState {
     if (baseServings == null) return { baseServings: null, displayServings: null };

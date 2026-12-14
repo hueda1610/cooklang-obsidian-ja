@@ -155,10 +155,25 @@ describe('Markdown recipe routing', () => {
         expect(leaf.state.type).toBe('cook');
     });
 
+    it.each(['朝食.md', '朝食.cook', '朝食.cook.md'])('前のプレビューから移動しても %s の判定を待つ', async path => {
+        const { leaf, router, recognized, switchView } = setup();
+        await router.route(leaf);
+        expect(leaf.state.type).toBe('cook');
+        leaf.state = { type: 'markdown', state: { file: path, mode: 'source', source: false } };
+        recognized.mockReturnValue(undefined);
+        await router.route(leaf);
+        await router.route(leaf);
+        expect(switchView).toHaveBeenCalledOnce();
+        recognized.mockReturnValue(true);
+        await router.route(leaf);
+        expect(leaf.state.type).toBe('cook');
+        expect(leaf.state.state.file).toBe(path);
+    });
+
     it('stops after a no-op switch instead of starving the browser task queue', async () => {
         const { leaf, router, switchView } = setup();
         switchView.mockImplementation(async () => {
-            // Bound the reproduction so a regression fails instead of hanging Vitest.
+            // 不具合が再発しても Vitest が停止しないように試行回数を制限する。
             if (switchView.mock.calls.length > 5) router.dispose();
         });
         await router.route(leaf);

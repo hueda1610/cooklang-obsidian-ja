@@ -27,8 +27,7 @@ export function nativeCookEditor(onEligibilityChange: () => void) {
             const ranges = eligible ? cookHighlightRanges(source) : [];
             this.decorations = Decoration.set(ranges.map(({ from, to, classes }) =>
                 Decoration.mark({ class: classes }).range(from, to)));
-            // Keep a wrapper outside native hashtag marks regardless of their
-            // precedence, so tag themes can be neutralized only inside cookware.
+            // タグの優先度にかかわらずその外側を囲み、調理器具の中だけタグの装飾を解除する。
             this.cookware = Decoration.set(ranges
                 .filter(({ classes }) => classes.split(' ').includes('cook-token-cookware'))
                 .map(({ from, to }) => Decoration.mark({ class: 'cook-source-cookware' }).range(from, to)));
