@@ -1,7 +1,8 @@
 import { App, Notice, Plugin, PluginSettingTab, Setting, type DropdownComponent, type TextComponent } from 'obsidian';
 import type { CooklangSettings } from './utils/cooklangSettings';
 import { RECIPE_FORMATS, type RecipeFormat } from './utils/recipeFiles';
-import { isValidServings, parseTemplateTags, type RecipeTemplate } from './utils/recipeTemplate';
+import { defaultUnits, ingredientUnits } from './utils/japaneseQuantities';
+import { conventionFields, isValidServings, parseTemplateTags, type RecipeTemplate } from './utils/recipeTemplate';
 import { DEFAULT_HOURS_LABELS, DEFAULT_MINUTES_LABELS, DEFAULT_SECONDS_LABELS } from './utils/timeFormatters';
 
 export { CooklangSettings } from './utils/cooklangSettings';
@@ -104,6 +105,14 @@ export class CookSettingsTab extends PluginSettingTab {
     property('tags', 'タグ', '複数のタグはカンマまたは読点で区切ります。');
     property('image', '画像', '画像のURLを指定します。画像を表示するときに外部サイトへ接続します。');
     property('done', '完了状態', '完了または未完了を選びます。');
+    const hints: Partial<Record<keyof RecipeTemplate, string>> = {
+      yield: '例 500%ml、350%g', diet: '複数の項目は読点で区切ります。',
+      locale: '例 ja_JP', source: '書籍名やURLを指定します。',
+      time: '例 1h30m', 'prep time': '例 15min', 'cook time': '例 30min',
+    };
+    for (const key of Object.keys(conventionFields) as (keyof typeof conventionFields)[]) {
+      property(key, conventionFields[key], hints[key] ?? '新しいレシピに入れる文字列です。');
+    }
   }
 
   display(): void {
@@ -128,6 +137,30 @@ export class CookSettingsTab extends PluginSettingTab {
           });
       });
 
+    new Setting(containerEl).setName('材料の単位')
+      .setDesc('簡略記法に使う単位をカンマで区切ります。例：枚、粒、つまみ。% で指定した単位は常に使えます。')
+      .addTextArea(area => {
+        area.inputEl.setAttribute('aria-label', '材料の単位');
+        area.inputEl.rows = 5;
+        area.setValue(settings.ingredientUnits).onChange(value => {
+          const valid = value.split(/[,、，]/).every(v => !v.trim() || ingredientUnits(v).length === 1);
+          area.inputEl.setAttribute('aria-invalid', String(!valid));
+          if (!valid) {
+            area.inputEl.setCustomValidity('単位には文字だけを指定してください。');
+            area.inputEl.reportValidity();
+            return;
+          }
+          area.inputEl.setCustomValidity('');
+          settings.ingredientUnits = value;
+          return this.save(true);
+        });
+        area.setPlaceholder(defaultUnits);
+      })
+      .addExtraButton(button => button.setIcon('reset').setTooltip('材料の単位を既定に戻す').onClick(() => {
+        settings.ingredientUnits = defaultUnits;
+        this.display();
+        void this.save(true);
+      }));
     this.displayTemplate();
 
     new Setting(containerEl).setName('PDFの書き出し').setHeading();

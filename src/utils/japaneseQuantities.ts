@@ -2,7 +2,13 @@ type QuantityKind = 'ingredient' | 'timer';
 
 const timerUnits: Record<string, string> = { 秒: 's', 分: 'min', 時間: 'h' };
 const spoonOrCup = /^(大さじ|小さじ|カップ)/;
-const ingredientSuffix = /(mg|kg|g|m[lL]|[lL]|cc|個|本|枚|杯|合|袋|缶|片|玉|束|丁|切れ|パック|大さじ|小さじ|カップ)$/;
+export const defaultUnits = 'mg,g,kg,ml,mL,l,L,cc,個,本,枚,杯,合,袋,缶,片,玉,束,丁,切れ,パック,大さじ,小さじ,カップ';
+
+export function ingredientUnits(input = defaultUnits): string[] {
+    return [...new Set(input.split(/[,、，]/).map(v => v.trim()).filter(v => /^\p{L}+$/u.test(v)))]
+        .sort((a,b) => b.length - a.length);
+}
+const defaults = ingredientUnits();
 const timerSuffix = /(秒|分|時間)$/;
 const zeroDenominator = /\d\s*\/\s*0+(?![\d.])/;
 
@@ -22,20 +28,27 @@ function cooklangNumber(text: string): string | null {
 }
 
 /** 原文上の単位と解析用の分量を組で返す。色分けとプレビューで同じ構文を使う。 */
-export function japaneseQuantity(raw: string, kind: QuantityKind): { unit: string; cooklang: string } | null {
-    if (/[%\r\n]/.test(raw)) return null;
+export function japaneseQuantity(raw: string, kind: QuantityKind, units = defaults): { unit: string; cooklang: string } | null {
+    if (/[\r\n]/.test(raw)) return null;
+    if (raw.includes('%')) {
+        const range = /^\s*(=?)\s*([^%]+?)[〜～–—]([^%]+)%([^%]+)$/.exec(raw);
+        if (!range || kind !== 'ingredient') return null;
+        const start = cooklangNumber(range[2].trim()), end = cooklangNumber(range[3].trim());
+        return start && end ? { unit: range[4], cooklang: range[1] + start + '-' + end + '%' + range[4] } : null;
+    }
     const locked = raw.trimStart().startsWith('=');
     const text = raw.trim().replace(/^=\s*/, '');
     const prefix = kind === 'ingredient' && spoonOrCup.exec(text)?.[0];
-    const unit = prefix || (kind === 'timer' ? timerSuffix : ingredientSuffix).exec(text)?.[0];
+    const unit = kind === 'timer' ? timerSuffix.exec(text)?.[0]
+        : prefix && units.includes(prefix) ? prefix : units.find(u => text.endsWith(u));
     if (!unit) return null;
 
     const amount = (prefix ? text.slice(unit.length) : text.slice(0, -unit.length)).trim();
-    const bounds = kind === 'timer' ? amount.split(/[-–—〜～]/) : [amount];
+    const bounds = amount.split(/[-–—〜～]/);
     if (bounds.length > 2) return null;
     const values = bounds.map(s => cooklangNumber(s.trim()));
     if (values.includes(null)) return null;
-    const cooklang = (locked ? '=' : '') + values.join('-') + '%' + (timerUnits[unit] ?? unit);
+    const cooklang = (locked ? '=' : '') + values.join('-') + '%' + (kind === 'timer' ? timerUnits[unit] : unit);
     return { unit, cooklang };
 }
 
@@ -62,10 +75,10 @@ function parserFrontmatter(source: string): string {
 }
 
 /** 保存には使わない。構文木で確認した材料・タイマーだけを解析用コピーで標準記法にする。 */
-export function prepareRecipeForParser(source: string, parser: AstParser): string {
+export function prepareRecipeForParser(source: string, parser: AstParser, units = defaults): string {
     const input = parserFrontmatter(source);
     // 標準記法だけのレシピは構文木の再取得を省く。
-    if (!/\{[^{}%]+\}/.test(input) && !zeroDenominator.test(input)) return input;
+    if (!/\{[^{}%]+\}/.test(input) && !/[〜～–—]/.test(input) && !zeroDenominator.test(input)) return input;
     const result = parser.parse_ast(input, true);
     let tree: SyntaxTree;
     try {
@@ -89,7 +102,7 @@ export function prepareRecipeForParser(source: string, parser: AstParser): strin
             // 分母0は標準記法でも WASM の例外になる。量を残したまま計算から外す。
             const replacement = zeroDenominator.test(value)
                 ? '（分母が0）' + value
-                : japaneseQuantity(value, item.Timer ? 'timer' : 'ingredient')?.cooklang;
+                : japaneseQuantity(value, item.Timer ? 'timer' : 'ingredient', units)?.cooklang;
             if (!replacement) continue;
             output += decoder.decode(bytes.subarray(cursor, start)) + replacement;
             cursor = end;

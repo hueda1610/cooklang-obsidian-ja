@@ -5,7 +5,7 @@ import { CooklangRecipe as CooklangRecipeClass } from '@cooklang/cooklang';
 import { prepareRecipeForParser } from '../utils/japaneseQuantities';
 
 interface Parser {
-    parse: (input: string, scale?: number | null) => [CooklangRecipe, string];
+    parse: (input: string, scale?: number | null, units?: string[]) => [CooklangRecipe, string];
     units: boolean;
     extensions: number;
 }
@@ -65,8 +65,8 @@ class ParserService {
 
                 const rawParser = new wasmBindings.Parser();
                 this.parser = {
-                    parse: (input: string, scale?: number | null) => {
-                        const raw = rawParser.parse(prepareRecipeForParser(input, rawParser), scale);
+                    parse: (input: string, scale?: number | null, units?: string[]) => {
+                        const raw = rawParser.parse(prepareRecipeForParser(input, rawParser, units), scale);
                         return [
                             new CooklangRecipeClass(
                                 raw,
@@ -100,11 +100,11 @@ class ParserService {
     }
 
     /** レシピとパーサーの診断情報を返す。倍率を省略した場合は元の分量で解析する。 */
-    public parse(content: string, scale?: number | null): [CooklangRecipe, string] {
+    public parse(content: string, scale?: number | null, units?: string[]): [CooklangRecipe, string] {
         if (!this.parser) {
             throw new Error('Cooklang パーサーの初期化が完了していません。');
         }
-        return this.parser.parse(content, scale);
+        return this.parser.parse(content, scale, units);
     }
 
     public isReady(): boolean {

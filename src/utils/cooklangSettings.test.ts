@@ -61,3 +61,20 @@ describe('新規レシピの設定', () => {
         expect(settings.recipeTemplate.servings.value).toBeNull();
     });
 });
+
+it('公式の推奨プロパティを個別に選択し、単位と初期値を復元する', () => {
+    const settings = loadSettings({ ingredientUnits: '粒,つまみ', recipeTemplate: {
+        'prep time': { enabled: true, value: '15min' },
+        source: { enabled: true, value: '本: #1' },
+        yield: { enabled: true, value: '500%ml、350%g' },
+        diet: { enabled: true, value: '和食' },
+    } });
+    const restored = loadSettings(JSON.parse(JSON.stringify(settings)));
+    expect(restored.ingredientUnits).toBe('粒,つまみ');
+    const text = newRecipeContent('md', restored.recipeTemplate);
+    expect(text).toContain('prep time: "15min"');
+    expect(text).toContain('source: "本: #1"');
+    expect(text).toContain('yield: ["500%ml","350%g"]');
+    expect(text).toContain('diet: "和食"');
+    expect(text).not.toContain('author:');
+});

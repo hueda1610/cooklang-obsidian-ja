@@ -18,10 +18,20 @@ export {
 } from '@cooklang/cooklang';
 
 import { type CooklangRecipe, type Quantity, quantity_display as cooklangDisplay } from '@cooklang/cooklang';
-import { formatJapaneseMeasure, numericFromQuantity } from './utils/quantityValue';
+import { formatJapaneseMeasure, numericFromQuantity, numberFromParserValue } from './utils/quantityValue';
 
 /** 手順、埋め込み、PDF で材料一覧と同じ計量表記を使う。 */
 export function quantity_display(quantity: Quantity): string {
+    if (quantity.value?.type === 'range') {
+        const { start, end } = quantity.value.value;
+        const first = numberFromParserValue(start), last = numberFromParserValue(end);
+        if (first !== null && last !== null) {
+            const unit = quantity.unit ?? '';
+            const a = formatJapaneseMeasure(first, unit), b = formatJapaneseMeasure(last, unit);
+            if (a && b) return a + '〜' + b.slice(unit.length);
+            return Number(first.toPrecision(12)) + '〜' + Number(last.toPrecision(12)) + (unit ? ' ' + unit : '');
+        }
+    }
     const amount = numericFromQuantity(quantity);
     const measure = amount === null ? null : formatJapaneseMeasure(amount, quantity.unit);
     return measure ?? cooklangDisplay(quantity);

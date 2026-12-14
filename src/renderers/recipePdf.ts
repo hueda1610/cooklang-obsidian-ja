@@ -51,7 +51,7 @@ async function renderPdf({ recipe, file, state, settings }: Model, fonts?: PdfFo
     const images = new Map<string, PDFImage>();
     let page: PDFPage, y = 735, svgFonts: string | undefined;
 
-    function wrap(text: string, font: PDFFont, size: number, width = full, color = ink, timers?: string[], names: TextRange[] = []): Line[] {
+    function wrap(text: string, font: PDFFont, size: number, width = full, color = ink, timers?: string[], names: TextRange[] = [], alignRight = false): Line[] {
         const patterns = timers ? [timedPhrase, ...timers.map(time => new RegExp(escapeRegExp(time), 'g'))] : [];
         const times = patterns.flatMap(pattern => Array.from(text.matchAll(pattern), (m): TextRange => [m.index, m.index + m[0].length]));
         const tint = (a: number, b: number) => {
@@ -75,7 +75,7 @@ async function renderPdf({ recipe, file, state, settings }: Model, fonts?: PdfFo
                 }
                 return offset;
             }
-            return lineRanges(text, width, print, times).map(([a,b]) => async (x,y) => { print(a,b,x,y); });
+            return lineRanges(text, width, print, times).map(([a,b]) => async (x,y) => { print(a,b,alignRight ? x + width - print(a,b) : x,y); });
         }
 
         // 字形が足りない行や双方向の文は行単位で描画し、文字のつながりを保つ。
@@ -115,7 +115,7 @@ async function renderPdf({ recipe, file, state, settings }: Model, fonts?: PdfFo
                 image = await pdf.embedPng(canvas.toDataURL());
                 images.set(key, image);
             }
-            page.drawImage(image, { x: x + (rtl ? Math.max(0, width - w) : 0), y: y + size - h, width: w, height: h });
+            page.drawImage(image, { x: x + (rtl || alignRight ? Math.max(0, width - w) : 0), y: y + size - h, width: w, height: h });
         });
     }
 
@@ -190,7 +190,24 @@ async function renderPdf({ recipe, file, state, settings }: Model, fonts?: PdfFo
                 else if (steps.length) steps.push(note(entry.note, right - method - indent));
                 else opening.push(note(entry.note, full));
             }
-            const items = ingredients.map(text => ({ lines: wrap(text, body, 10.7, method - left - 21) }));
+            // 材料と分量の折り返しを独立に計算し、同じ行を組にして改ページする。
+            const quantityWidth = 78, nameWidth = method - left - 21 - quantityWidth - 7;
+            const items = ingredients.map(({ name, quantity }) => {
+                // 短い材料名の余白を、帯分数など長い分量に回す。右端は全行でそろえる。
+                let extra = 0;
+                let amounts = wrap(quantity, body, 10.7, quantityWidth, ink, [], [], true);
+                if (amounts.length > 1 && wrap(name, body, 10.7, nameWidth - 24).length === 1) {
+                    extra = 24;
+                    amounts = wrap(quantity, body, 10.7, quantityWidth + extra, ink, [], [], true);
+                }
+                const names = wrap(name, body, 10.7, nameWidth - extra);
+                const lines = Array.from({ length: Math.max(names.length, amounts.length) },
+                    (_, i): Line => async (x, y) => {
+                        await names[i]?.(x, y);
+                        await amounts[i]?.(x + nameWidth + 7 - extra, y);
+                    });
+                return { lines };
+            });
             const height = (blocks: Block[], advance: number, gap: number) => blocks.reduce((sum,b) =>
                 sum + (b.note ? 23 + 13 * b.lines.length : gap + advance * b.lines.length), 0);
             const sectionHeight = Math.max(height(items,14,3), height(steps,15.5,6)) + 56;
@@ -210,6 +227,7 @@ async function renderPdf({ recipe, file, state, settings }: Model, fonts?: PdfFo
             await room(46);
             while (items.length || steps.length) {
                 await label('材料', left, y);
+                await wrap('分量', bold, 9.5, quantityWidth, accent, [], [], true)[0](left + nameWidth + 7, y);
                 await label('作り方', method, y);
                 y -= 17;
                 y = Math.min(await column(items, left, 14), await column(steps, method + indent, 15.5));

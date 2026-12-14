@@ -37,7 +37,15 @@ export function newRecipeContent(format: RecipeFormat, template: RecipeTemplate 
     // 文字列中の改行や引用符が別のプロパティを作ることもない。未指定の人数は空欄（null）。
     for (const key of Object.keys(template) as (keyof RecipeTemplate)[]) {
         const { enabled, value } = template[key];
-        if (enabled) lines.push(value === null ? `${key}:` : `${key}: ${JSON.stringify(value)}`);
+        if (!enabled) continue;
+        if ((key === 'yield' || key === 'diet') && typeof value === 'string') {
+            const items = value.split(/[,、，]/).map(item => item.trim()).filter(Boolean);
+            if (items.length > 1) {
+                lines.push(`${key}: ${JSON.stringify(items)}`);
+                continue;
+            }
+        }
+        lines.push(value === null ? `${key}:` : `${key}: ${JSON.stringify(value)}`);
     }
     return lines.length ? `---\n${lines.join('\n')}\n---\n\n` : '';
 }

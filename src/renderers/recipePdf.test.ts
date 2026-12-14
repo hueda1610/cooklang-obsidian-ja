@@ -33,7 +33,7 @@ it.each([
     expect(pdf.getPageCount()).toBe(1);
     expect(pdf.getTitle()).toBe('Tea');
     expect(pdf.getCreator()).toBe('Cooklang エディタ');
-    expect(painted).toEqual(expect.arrayContaining(['ltr:材料', 'ltr:作り方']));
+    expect(painted).toEqual(expect.arrayContaining(['ltr:材料', 'ltr:分量', 'ltr:作り方']));
     const marked = svg.map(line => Array.from(
         line.matchAll(/<tspan font-weight="700" fill="rgb\(79,102,122\)">([^<]*)<\/tspan>/g),
         match => match[1],
@@ -76,4 +76,14 @@ it.each(['豆腐', 'flour'])('見出し、双方向表示、代替描画時も�
     expect(method).toContain('font-weight="700" fill="rgb(74,59,51)">' + name);
     expect(method).toContain('font-weight="700" fill="rgb(79,102,122)">3〜5分');
     expect(method).toContain('direction="ltr"');
+});
+
+it('同じ行の左に材料名、右に分量を描画する', async () => {
+    mockCanvas();
+    const draw = vi.spyOn(PDFPage.prototype, 'drawText');
+    await render('Add @flour{100%g}.');
+    const column = (text: string) => draw.mock.calls.find(([value]) => value === text)?.[1];
+    const name = column('flour'), amount = column('100 g');
+    expect(name?.x).toBeLessThan(amount!.x!);
+    expect(name?.y).toBe(amount?.y);
 });

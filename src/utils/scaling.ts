@@ -61,10 +61,13 @@ export function computeReferenceScale(
         return baseServings === null ? 1 : computeScale(request.quantity, baseServings);
     }
 
-    const parsedYield = parseYieldValue(yieldValue);
-    return parsedYield && normalizedUnit(parsedYield.unit) === normalizedUnit(request.unit)
-        ? request.quantity / parsedYield.quantity
-        : 1;
+    for (const value of Array.isArray(yieldValue) ? yieldValue : [yieldValue]) {
+        const parsedYield = parseYieldValue(value);
+        if (parsedYield && normalizedUnit(parsedYield.unit) === normalizedUnit(request.unit)) {
+            return request.quantity / parsedYield.quantity;
+        }
+    }
+    return 1;
 }
 
 /** 小数部分を残したまま表示可能な人数に制限する。 */

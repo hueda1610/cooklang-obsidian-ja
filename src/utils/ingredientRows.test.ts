@@ -32,7 +32,7 @@ describe('原文からプレビュー・埋め込み・PDFまでの分量', () =
         expect(rows.map(row => row.displayQty)).toEqual([chicken, mayo, sugar, water]);
         expect(buildIngredientDisplayGroups(recipe, embedSettings(settings))[0].rows).toEqual(rows);
         const pdf = recipeSections(recipe, true)[0];
-        expect(pdf.ingredients).toEqual(rows.map(row => row.displayQty + ' ' + row.name));
+        expect(pdf.ingredients).toEqual(rows.map(row => ({ name: row.name, quantity: row.displayQty })));
         expect(pdf.entries[1]).toMatchObject({ timers: ['10〜15分'] });
     });
 
@@ -59,4 +59,13 @@ describe('原文からプレビュー・埋め込み・PDFまでの分量', () =
         });
         expect(recipe.ingredients).toHaveLength(5);
     });
+});
+
+it('人数変更で範囲の両端を換算し、固定量とタイマーはそのまま保つ', () => {
+    const recipe = parse('@肉{100〜150g}と@卵{1～2個}と@油{大さじ1/2〜1}、@塩{=1〜2g}を~{10〜15分}煮る。', 1.5);
+    const amounts = ['150〜225 g', '1.5〜3 個', '大さじ3/4〜1と1/2', '1〜2 g'];
+    expect(buildIngredientDisplayGroups(recipe, new CooklangSettings())[0].rows.map(row => row.displayQty)).toEqual(amounts);
+    const section = recipeSections(recipe, true)[0];
+    expect(section.ingredients.map(row => row.quantity)).toEqual(amounts);
+    expect(section.entries[0]).toMatchObject({ timers: ['10〜15分'] });
 });

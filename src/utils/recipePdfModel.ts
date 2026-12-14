@@ -52,7 +52,7 @@ export function recipeSections(recipe: CooklangRecipe, inline = false, units = c
         ingredients: aggregateIngredients(rows[i]).map(({ name, displayQty, preparations }) => {
             const notes = preparations.map(p => preparations.length === 1 && p.displayQty === displayQty
                 ? p.name : words(p.displayQty, p.name)).join('; ');
-            return words(displayQty, name, notes && '(' + notes + ')');
+            return { name: words(name, notes && '(' + notes + ')'), quantity: displayQty ?? '' };
         }),
     }));
 }

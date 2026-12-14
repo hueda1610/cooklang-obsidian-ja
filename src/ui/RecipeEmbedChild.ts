@@ -1,3 +1,4 @@
+import { ingredientUnits } from '../utils/japaneseQuantities';
 import { App, MarkdownRenderChild, TFile } from 'obsidian';
 import { mount, unmount } from 'svelte';
 import { writable } from 'svelte/store';
@@ -35,7 +36,7 @@ export class RecipeEmbedChild extends MarkdownRenderChild {
             read: () => source !== undefined ? Promise.resolve(source)
                 : file ? app.vault.read(file) : Promise.reject(new Error('レシピファイルが見つかりません。')),
             initialize: () => parserService.initialize(),
-            parse: text => parserService.parse(text)[0],
+            parse: text => parserService.parse(text, undefined, ingredientUnits(settings().ingredientUnits))[0],
             model: recipe => ({
                 instanceId, interactive: false, recipe, file,
                 settings: embedSettings(settings()), host, timers: null,

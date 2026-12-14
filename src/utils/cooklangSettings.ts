@@ -1,7 +1,10 @@
 import { RECIPE_FORMATS, type RecipeFormat } from './recipeFiles';
 import { defaultRecipeTemplate, loadRecipeTemplate } from './recipeTemplate';
 
+import { defaultUnits } from './japaneseQuantities';
+
 export class CooklangSettings {
+  ingredientUnits = defaultUnits;
   /** 各バージョンで更新履歴を一度だけ表示するための記録。 */
   lastSeenVersion?: string;
   pdfFontPath?: string;

@@ -1,3 +1,4 @@
+import { ingredientUnits } from './utils/japaneseQuantities';
 import { TextFileView, WorkspaceLeaf, type ViewStateResult, type Menu, Notice, Scope, normalizePath } from 'obsidian';
 import type { CooklangSettings } from './settings';
 import { parserService } from './services/ParserService';
@@ -139,15 +140,16 @@ export class CookView extends TextFileView {
         if (this.disposed || typeof this.data !== 'string' || !parserService.isReady()) return;
         const session = this.session;
         if (!session) return;
-        let [recipe] = parserService.parse(this.data, session.scale);
-        const [baseRecipe] = parserService.parse(this.data);
+        const units = ingredientUnits(this.settings.ingredientUnits);
+        let [recipe] = parserService.parse(this.data, session.scale, units);
+        const [baseRecipe] = parserService.parse(this.data, undefined, units);
         // WASM は未指定の人数と負数・小数の人数をいずれも null として返す。
         const servings = baseRecipe.servings ?? baseRecipe.rawMetadata.get('servings');
         if (session.pendingReferenceScale) {
             session.scale = computeReferenceScale(session.pendingReferenceScale,
                 servings, baseRecipe.rawMetadata.get('yield'));
             session.pendingReferenceScale = null;
-            [recipe] = parserService.parse(this.data, session.scale);
+            [recipe] = parserService.parse(this.data, session.scale, units);
         }
         const { baseServings, displayServings } = deriveServingsState(
             parseServingsValue(servings), session.scale);

@@ -74,3 +74,9 @@ describe('日本語の分量と時間', () => {
         expect(recipe.timers[0].quantity?.value).toEqual({ type: 'text', value: '（分母が0）1/0分' });
     });
 });
+
+it('設定した単位と標準記法を使い分ける', () => {
+    const source = '@豆{2〜3粒} @米{20g} @水{50%ml} @塩{1〜2%g}';
+    expect(prepareRecipeForParser(source, parser, ['粒'])).toBe('@豆{2-3%粒} @米{20g} @水{50%ml} @塩{1-2%g}');
+    expect(japaneseQuantity('1〜2〜3本', 'ingredient')).toBeNull();
+});

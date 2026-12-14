@@ -97,3 +97,7 @@ describe('deriveServingsState', () => {
         }
     });
 });
+
+it('複数の出来上がり量から参照と同じ単位を選ぶ', () => {
+    expect(computeReferenceScale({ quantity: 175, unit: 'g' }, 2, ['500%ml', '350%g'])).toBe(0.5);
+});

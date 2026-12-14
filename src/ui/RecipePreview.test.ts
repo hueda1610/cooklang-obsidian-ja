@@ -48,6 +48,7 @@ function settings() {
         defaultView: 'source' as const,
         defaultRecipeFormat: 'cook' as const,
         recipeTemplate: defaultRecipeTemplate(),
+        ingredientUnits: 'g,個',
         showServingsScaler: true,
         twoColumnLayout: true,
         enableStepTracking: true,

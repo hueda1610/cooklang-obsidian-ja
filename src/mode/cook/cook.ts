@@ -12,19 +12,19 @@ export const cooklangHighlighter = tagHighlighter([
 ])
 
 // 波括弧の中を変換せず、前置・後置どちらの単位にも原文上の位置で色を付ける。
-function unitRange(line: string, start: number, kind: 'ingredient' | 'timer' | null) {
+function unitRange(line: string, start: number, kind: 'ingredient' | 'timer' | null, units?: string[]) {
   const end = line.indexOf('}', start);
   if (end < 0) return null;
   const raw = line.slice(start, end);
   const separator = raw.indexOf('%');
   if (separator >= 0) return { from: start + separator + 1, to: end };
-  const unit = kind && japaneseQuantity(raw, kind)?.unit;
+  const unit = kind && japaneseQuantity(raw, kind, units)?.unit;
   if (!unit) return null;
   const from = start + raw.indexOf(unit);
   return { from, to: from + unit.length };
 }
 
-export const cooklang = StreamLanguage.define({
+export const createCookLanguage = (units?: string[]) => StreamLanguage.define({
   name: "cooklang",
 
   startState() {
@@ -75,7 +75,7 @@ export const cooklang = StreamLanguage.define({
 
     // 波括弧のない名前は日本語の文字・数字や結合文字も一語として扱う。
     if (stream.match(/^@[^@#~{}]+(?=\{)/) || stream.match(/^@[\p{L}\p{N}][\p{L}\p{N}\p{M}_]*/u)) {
-      if (stream.peek() === '{') state.unit = unitRange(stream.string, stream.pos + 1, 'ingredient');
+      if (stream.peek() === '{') state.unit = unitRange(stream.string, stream.pos + 1, 'ingredient', units);
       return "variable";
     }
     if (stream.match(/^#[^@#~{}]+(?=\{)/) || stream.match(/^#[\p{L}\p{N}][\p{L}\p{N}\p{M}_]*/u)) {
@@ -91,3 +91,5 @@ export const cooklang = StreamLanguage.define({
     return null;
   }
 });
+
+export const cooklang = createCookLanguage();

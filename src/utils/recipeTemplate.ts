@@ -3,7 +3,14 @@ interface TemplateField<T> {
     value: T;
 }
 
-export interface RecipeTemplate {
+export const conventionFields = {
+    source: '出典', author: '作者', yield: '出来上がり量', course: 'コース',
+    locale: '言語・地域', time: '合計時間', 'prep time': '準備時間', 'cook time': '調理時間',
+    difficulty: '難易度', cuisine: '料理の種類', diet: '食事制限', description: '説明',
+} as const;
+
+type ConventionKey = keyof typeof conventionFields;
+export type RecipeTemplate = Record<ConventionKey, TemplateField<string>> & {
     title: TemplateField<string>;
     servings: TemplateField<number | null>;
     tags: TemplateField<string[]>;
@@ -18,6 +25,8 @@ export function defaultRecipeTemplate(): RecipeTemplate {
         tags: { enabled: true, value: [] },
         image: { enabled: true, value: '' },
         done: { enabled: true, value: false },
+        ...Object.fromEntries(Object.keys(conventionFields).map(key =>
+            [key, { enabled: false, value: '' }])) as Record<ConventionKey, TemplateField<string>>,
     };
 }
 
@@ -41,10 +50,6 @@ export function loadRecipeTemplate(data: unknown): RecipeTemplate {
         const { enabled, value } = field as Record<string, unknown>;
         if (typeof enabled === 'boolean') template[key].enabled = enabled;
         switch (key) {
-            case 'title':
-            case 'image':
-                if (typeof value === 'string') template[key].value = value;
-                break;
             case 'servings':
                 if (isValidServings(value)) template.servings.value = value;
                 break;
@@ -56,6 +61,8 @@ export function loadRecipeTemplate(data: unknown): RecipeTemplate {
             case 'done':
                 if (typeof value === 'boolean') template.done.value = value;
                 break;
+            default:
+                if (typeof value === 'string') template[key].value = value;
         }
     }
     return template;

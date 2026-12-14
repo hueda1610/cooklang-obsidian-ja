@@ -47,7 +47,7 @@ function isHandledMetadataKey(
 }
 
 const labels = new Map(Object.entries({
-    title: 'タイトル', description: '説明', servings: '人数', time: '所要時間',
+    locale: '言語・地域', title: 'タイトル', description: '説明', servings: '人数', time: '所要時間',
     'prep time': '準備時間', 'cook time': '調理時間', tags: 'タグ', image: '画像',
     done: '完了状態', source: '出典', author: '作者', difficulty: '難易度',
     course: 'コース', cuisine: '料理の種類', diet: '食事制限', yield: '出来上がり量',

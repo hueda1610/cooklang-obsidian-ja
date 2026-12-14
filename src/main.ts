@@ -90,7 +90,7 @@ export default class CookPlugin extends Plugin {
     // ビューと拡張子を登録する。
     this.registerView("cook", this.cookViewCreator);
     this.registerExtensions(["cook"], "markdown");
-    this.registerEditorExtension(nativeCookEditor(this.routeLeaves));
+    this.registerEditorExtension(nativeCookEditor(this.routeLeaves, () => this.settings.ingredientUnits));
 
     // Markdown ノート内の cook / cooklang コードブロックを読み取り専用で埋め込む（#73）。
     this.recipeHost = new ObsidianRecipeHost(this.app, (leaf, reference) => {
