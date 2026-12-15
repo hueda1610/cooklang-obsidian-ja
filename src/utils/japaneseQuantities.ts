@@ -2,11 +2,24 @@ type QuantityKind = 'ingredient' | 'timer';
 
 const timerUnits: Record<string, string> = { 秒: 's', 分: 'min', 時間: 'h' };
 const spoonOrCup = /^(大さじ|小さじ|カップ)/;
-export const defaultUnits = 'mg,g,kg,ml,mL,l,L,cc,個,本,枚,杯,合,袋,缶,片,玉,束,丁,切れ,パック,大さじ,小さじ,カップ';
+export const previousDefaultUnits = 'mg,g,kg,ml,mL,l,L,cc,個,本,枚,杯,合,袋,缶,片,玉,束,丁,切れ,パック,大さじ,小さじ,カップ';
+export const defaultUnits = previousDefaultUnits + ',cm,振り,ふり,つまみ';
+
+/** 設定欄の入力は残し、簡略記法に使えない項目だけを解析から外す。 */
+export function parseIngredientUnits(input: string) {
+    const units: string[] = [];
+    const invalid: string[] = [];
+    for (const token of new Set(input.split(/[,、，\s]+/u))) {
+        if (!token) continue;
+        if (/^\p{L}+$/u.test(token)) units.push(token);
+        else invalid.push(token);
+    }
+    units.sort((a, b) => b.length - a.length);
+    return { units, invalid };
+}
 
 export function ingredientUnits(input = defaultUnits): string[] {
-    return [...new Set(input.split(/[,、，]/).map(v => v.trim()).filter(v => /^\p{L}+$/u.test(v)))]
-        .sort((a,b) => b.length - a.length);
+    return parseIngredientUnits(input).units;
 }
 const defaults = ingredientUnits();
 const timerSuffix = /(秒|分|時間)$/;

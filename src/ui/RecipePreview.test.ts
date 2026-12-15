@@ -49,6 +49,7 @@ function settings() {
         defaultRecipeFormat: 'cook' as const,
         recipeTemplate: defaultRecipeTemplate(),
         ingredientUnits: 'g,個',
+        ingredientUnitsVersion: 2,
         showServingsScaler: true,
         twoColumnLayout: true,
         enableStepTracking: true,

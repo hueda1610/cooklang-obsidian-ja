@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { loadSettings } from './cooklangSettings';
+import { defaultUnits, ingredientUnits, previousDefaultUnits } from './japaneseQuantities';
 import { newRecipeContent, RECIPE_FORMATS } from './recipeFiles';
 import { defaultRecipeTemplate, parseTemplateTags } from './recipeTemplate';
+
+describe('材料の単位の保存と移行', () => {
+    it('新規導入時と旧版の既定値に4単位を追加し、削除した単位は復活させない', () => {
+        expect(ingredientUnits()).toEqual(expect.arrayContaining(['cm', '振り', 'ふり', 'つまみ']));
+        expect(loadSettings(null).ingredientUnits).toBe(defaultUnits);
+        const updated = loadSettings({ ingredientUnits: previousDefaultUnits });
+        expect(updated.ingredientUnits).toBe(defaultUnits);
+        updated.ingredientUnits = previousDefaultUnits;
+        expect(loadSettings(JSON.parse(JSON.stringify(updated))).ingredientUnits).toBe(previousDefaultUnits);
+    });
+
+    it.each(['', '粒,枚', previousDefaultUnits + '、粒', 'cm、振り\nふり　つまみ\n粒,1本'])(
+        '以前に編集した一覧を保存・再読込しても入力を保つ %j', ingredientUnits => {
+            const settings = loadSettings({ ingredientUnits });
+            expect(loadSettings(JSON.parse(JSON.stringify(settings))).ingredientUnits).toBe(ingredientUnits);
+        });
+});
 
 describe('新規レシピの設定', () => {
     it.each([null, {}, { defaultRecipeFormat: 'txt' }])('新規・欠損・不正な設定は .md を使う %j', data => {

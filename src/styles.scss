@@ -659,6 +659,41 @@
   }
 }
 
+.setting-item.cook-unit-setting {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--size-4-2);
+
+  .setting-item-control {
+    flex-wrap: wrap;
+    min-width: 0;
+    width: 100%;
+  }
+
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 4.5em;
+    max-height: 16em;
+    field-sizing: content;
+    resize: vertical;
+  }
+
+  .cook-unit-feedback {
+    flex: 1 1 12em;
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: var(--font-ui-smaller);
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  .cook-unit-warning {
+    color: var(--text-error);
+  }
+}
+
 // 狭い設定画面では初期値の欄とスイッチを折り返す。
 .cook-template-setting {
   flex-wrap: wrap;

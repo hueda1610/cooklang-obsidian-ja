@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { Parser } from '@cooklang/cooklang';
-import { japaneseQuantity, prepareRecipeForParser } from './japaneseQuantities';
+import { ingredientUnits, japaneseQuantity, parseIngredientUnits, prepareRecipeForParser } from './japaneseQuantities';
 
 // 実際の構文木のバイト位置と、倍率指定時の単位換算を検証する。
 const parser = new Parser();
@@ -79,4 +79,27 @@ it('設定した単位と標準記法を使い分ける', () => {
     const source = '@豆{2〜3粒} @米{20g} @水{50%ml} @塩{1〜2%g}';
     expect(prepareRecipeForParser(source, parser, ['粒'])).toBe('@豆{2-3%粒} @米{20g} @水{50%ml} @塩{1-2%g}');
     expect(japaneseQuantity('1〜2〜3本', 'ingredient')).toBeNull();
+});
+
+describe('材料の単位の編集', () => {
+    it.each([',', '，', '、', '\n', '\r\n', ' ', '　', '\t'])('区切り %j で追加した単位を人数に合わせて計算する', separator => {
+        const labels = ['cm', '振り', 'ふり', 'つまみ', '粒'];
+        const units = ingredientUnits(['g', ...labels].join(separator));
+        const source = '@生姜{2cm}と@塩{2振り}、@こしょう{4ふり}と@唐辛子{2つまみ}、@豆{2〜4粒}。';
+        const recipe = parser.parse(prepareRecipeForParser(source, parser, units), 1.5).recipe;
+        expect(recipe.ingredients.map(item => item.quantity?.unit)).toEqual(labels);
+        expect(recipe.ingredients.map(item => item.quantity?.value)).toMatchObject([
+            ...[3, 3, 6, 3].map(value => ({ type: 'number', value: { value } })),
+            { type: 'range', value: { start: { value: 3 }, end: { value: 6 } } },
+        ]);
+    });
+
+    it('使えない項目だけを警告し、重複や空欄を除いて長い単位を優先する', () => {
+        const input = ' ,り　振り\n振り、%g,粒，つまみ,1本,%g,';
+        expect(parseIngredientUnits(input)).toEqual({
+            units: ['つまみ', '振り', 'り', '粒'], invalid: ['%g', '1本'],
+        });
+        expect(japaneseQuantity('2振り', 'ingredient', ingredientUnits(input))?.cooklang).toBe('2%振り');
+        expect(ingredientUnits('')).toEqual([]);
+    });
 });

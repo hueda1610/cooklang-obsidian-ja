@@ -1,7 +1,8 @@
-import { App, Notice, Plugin, PluginSettingTab, Setting, type DropdownComponent, type TextComponent } from 'obsidian';
+import { App, ButtonComponent, Notice, Plugin, PluginSettingTab, Setting, TextAreaComponent, type DropdownComponent, type TextComponent } from 'obsidian';
+import { createUiInstanceId } from './ui/instanceIds';
 import type { CooklangSettings } from './utils/cooklangSettings';
 import { RECIPE_FORMATS, type RecipeFormat } from './utils/recipeFiles';
-import { defaultUnits, ingredientUnits } from './utils/japaneseQuantities';
+import { defaultUnits, parseIngredientUnits } from './utils/japaneseQuantities';
 import { conventionFields, isValidServings, parseTemplateTags, type RecipeTemplate } from './utils/recipeTemplate';
 import { DEFAULT_HOURS_LABELS, DEFAULT_MINUTES_LABELS, DEFAULT_SECONDS_LABELS } from './utils/timeFormatters';
 
@@ -23,14 +24,70 @@ export class CookSettingsTab extends PluginSettingTab {
     super(app, plugin);
   }
 
-  private async save(refresh = false): Promise<void> {
-    if (refresh) this.plugin.reloadCookViews();
-    try {
-      await this.plugin.saveData(this.plugin.settings);
-    } catch (error) {
-      console.error('レシピの設定を保存できませんでした。', error);
-      new Notice('レシピの設定を保存できませんでした。保管庫に書き込めるか確認してください。');
+  private saving?: Promise<boolean>;
+  private saveQueued = false;
+
+  private save(refresh = false): Promise<boolean> {
+    // すべての設定を同じファイルに保存する。書き込み中の変更は次の1回にまとめる。
+    if (!this.saving || !this.saveQueued) {
+      this.saveQueued = true;
+      this.saving = (this.saving ?? Promise.resolve()).then(async () => {
+        this.saveQueued = false;
+        try {
+          await this.plugin.saveData(this.plugin.settings);
+          return true;
+        } catch (error) {
+          console.error('レシピの設定を保存できませんでした。', error);
+          new Notice('レシピの設定を保存できませんでした。保管庫に書き込めるか確認してください。');
+          return false;
+        }
+      });
     }
+    if (refresh) this.plugin.reloadCookViews();
+    return this.saving;
+  }
+
+  private displayIngredientUnits(): void {
+    const { settings } = this.plugin;
+    const row = new Setting(this.containerEl)
+      .setClass('cook-unit-setting')
+      .setName('材料の単位')
+      .setDesc('カンマ・読点・改行・空白で区切ってください。変更は自動保存されます。% で指定した単位は常に使えます。');
+    const area = new TextAreaComponent(row.controlEl);
+    area.inputEl.setAttribute('aria-label', '材料の単位');
+    area.inputEl.rows = 4;
+    area.setPlaceholder('例　g、個、粒').setValue(settings.ingredientUnits);
+    const feedback = row.controlEl.createDiv({ cls: 'cook-unit-feedback' });
+    const status = feedback.createDiv({ attr: { role: 'status' } });
+    const warning = feedback.createDiv({ cls: 'cook-unit-warning' });
+    warning.id = createUiInstanceId('cook-unit-warning');
+    area.inputEl.setAttribute('aria-describedby', warning.id);
+
+    const reset = new ButtonComponent(row.controlEl);
+    let revision = 0;
+    const update = async (value: string, saving?: Promise<boolean>) => {
+      const current = ++revision;
+      const { units, invalid } = parseIngredientUnits(value);
+      reset.setDisabled(value === defaultUnits);
+      area.inputEl.setAttribute('aria-invalid', String(invalid.length > 0));
+      warning.setText(invalid.length
+        ? `「${invalid.join('」「')}」は計算に使えません。単位には文字だけを入力してください。` : '');
+      const count = `有効な単位 ${units.length}件`;
+      status.setText(saving ? `保存中…　${count}` : count);
+      if (!saving) return;
+      const saved = await saving;
+      if (current === revision) status.setText(`${saved ? '保存済み' : '保存に失敗しました'}　${count}`);
+    };
+    const change = (value: string) => {
+      settings.ingredientUnits = value;
+      return update(value, this.save(true));
+    };
+    area.onChange(change);
+    reset.setButtonText('既定に戻す').onClick(() => {
+      area.setValue(defaultUnits);
+      return change(defaultUnits);
+    });
+    void update(settings.ingredientUnits, this.saving);
   }
 
   private displayTemplate(): void {
@@ -137,30 +194,7 @@ export class CookSettingsTab extends PluginSettingTab {
           });
       });
 
-    new Setting(containerEl).setName('材料の単位')
-      .setDesc('簡略記法に使う単位をカンマで区切ります。例：枚、粒、つまみ。% で指定した単位は常に使えます。')
-      .addTextArea(area => {
-        area.inputEl.setAttribute('aria-label', '材料の単位');
-        area.inputEl.rows = 5;
-        area.setValue(settings.ingredientUnits).onChange(value => {
-          const valid = value.split(/[,、，]/).every(v => !v.trim() || ingredientUnits(v).length === 1);
-          area.inputEl.setAttribute('aria-invalid', String(!valid));
-          if (!valid) {
-            area.inputEl.setCustomValidity('単位には文字だけを指定してください。');
-            area.inputEl.reportValidity();
-            return;
-          }
-          area.inputEl.setCustomValidity('');
-          settings.ingredientUnits = value;
-          return this.save(true);
-        });
-        area.setPlaceholder(defaultUnits);
-      })
-      .addExtraButton(button => button.setIcon('reset').setTooltip('材料の単位を既定に戻す').onClick(() => {
-        settings.ingredientUnits = defaultUnits;
-        this.display();
-        void this.save(true);
-      }));
+    this.displayIngredientUnits();
     this.displayTemplate();
 
     new Setting(containerEl).setName('PDFの書き出し').setHeading();
