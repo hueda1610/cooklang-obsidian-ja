@@ -677,7 +677,9 @@
     min-height: 4.5em;
     max-height: 16em;
     field-sizing: content;
-    resize: vertical;
+    border-radius: var(--input-radius);
+    resize: none;
+    overflow-y: auto;
   }
 
   .cook-unit-feedback {
@@ -697,6 +699,32 @@
 // 狭い設定画面では初期値の欄とスイッチを折り返す。
 .cook-template-setting {
   flex-wrap: wrap;
+
+  // 画面外から戻ったときも丸を描画できるよう、標準の3D変換付き疑似要素を置き換える。
+  .checkbox-container {
+    flex-shrink: 0;
+
+    &::after {
+      content: none;
+    }
+
+    .cook-template-thumb {
+      position: absolute;
+      top: var(--toggle-border-width, 2px);
+      left: var(--toggle-border-width, 2px);
+      height: calc(100% - 2 * var(--toggle-border-width, 2px));
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background-color: var(--toggle-thumb-color, white);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+      pointer-events: none;
+    }
+
+    &.is-enabled .cook-template-thumb {
+      left: auto;
+      right: var(--toggle-border-width, 2px);
+    }
+  }
 
   .setting-item-info {
     flex: 1 1 14em;

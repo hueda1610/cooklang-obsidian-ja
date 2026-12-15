@@ -1,4 +1,4 @@
-import { App, ButtonComponent, Notice, Plugin, PluginSettingTab, Setting, TextAreaComponent, type DropdownComponent, type TextComponent } from 'obsidian';
+import { App, ButtonComponent, Modal, Notice, Plugin, PluginSettingTab, Setting, TextAreaComponent, type DropdownComponent, type TextComponent } from 'obsidian';
 import { createUiInstanceId } from './ui/instanceIds';
 import type { CooklangSettings } from './utils/cooklangSettings';
 import { RECIPE_FORMATS, type RecipeFormat } from './utils/recipeFiles';
@@ -84,8 +84,24 @@ export class CookSettingsTab extends PluginSettingTab {
     };
     area.onChange(change);
     reset.setButtonText('既定に戻す').onClick(() => {
-      area.setValue(defaultUnits);
-      return change(defaultUnits);
+      const dialog = new Modal(this.app);
+      dialog.setTitle('材料の単位を既定に戻しますか？');
+      dialog.contentEl.createEl('p', {
+        text: '独自に追加した単位は一覧から削除され、外した既定の単位は元に戻ります。レシピの原文は変わりません。',
+      });
+      const buttons = dialog.contentEl.createDiv({ cls: 'modal-button-container' });
+      const cancel = new ButtonComponent(buttons).setButtonText('キャンセル').onClick(() => dialog.close());
+      new ButtonComponent(buttons).setButtonText('既定に戻す').setWarning().onClick(() => {
+        dialog.close();
+        area.setValue(defaultUnits);
+        return change(defaultUnits);
+      });
+      dialog.open();
+      try {
+        cancel.buttonEl.focus({ preventScroll: true });
+      } catch {
+        cancel.buttonEl.focus();
+      }
     });
     void update(settings.ingredientUnits, this.saving);
   }
@@ -150,6 +166,7 @@ export class CookSettingsTab extends PluginSettingTab {
       }
       row.addToggle(toggle => {
         toggle.toggleEl.setAttribute('aria-label', `${label}を新規レシピに追加`);
+        toggle.toggleEl.createSpan({ cls: 'cook-template-thumb', attr: { 'aria-hidden': 'true' } });
         toggle.setValue(field.enabled).onChange(enabled => {
           field.enabled = enabled;
           editor.setDisabled(!enabled);
