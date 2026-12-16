@@ -10,6 +10,7 @@
         type TimerDuration,
     } from '../../utils/timeFormatters';
     import type { TimerController } from '../types';
+    import { positionTimerPopover } from '../timerPopover';
 
     let {
         controller,
@@ -30,7 +31,6 @@
     let selectorOpen = $state(false);
     let selectorReady = $state(false);
     let selectedSeconds = $state(0);
-    let popoverLeft = $state(0);
     let pendingPointerStart: number | undefined;
     let status = $derived(snapshot?.status ?? 'idle');
     let isRange = $derived(duration.minimumSeconds !== duration.maximumSeconds);
@@ -60,22 +60,14 @@
             }
         }
 
-        function handleViewportChange(): void {
-            if (selectorOpen) positionPopover();
-        }
-
         document.addEventListener('pointerdown', handleOutsidePointer, true);
         document.addEventListener('keydown', handleKeydown);
-        window.addEventListener('resize', handleViewportChange);
-        window.addEventListener('scroll', handleViewportChange, true);
 
         return () => {
             if (pendingPointerStart !== undefined) window.clearTimeout(pendingPointerStart);
             unsubscribe();
             document.removeEventListener('pointerdown', handleOutsidePointer, true);
             document.removeEventListener('keydown', handleKeydown);
-            window.removeEventListener('resize', handleViewportChange);
-            window.removeEventListener('scroll', handleViewportChange, true);
         };
     });
 
@@ -96,7 +88,6 @@
         selectorOpen = true;
         void tick().then(() => {
             if (!selectorOpen) return;
-            positionPopover();
             selectorReady = true;
             focusWithoutScrolling(sliderElement);
         });
@@ -120,26 +111,6 @@
         } catch {
             element.focus();
         }
-    }
-
-    function positionPopover(): void {
-        if (!buttonElement || !popoverElement) return;
-
-        // 本文の列に左右の余白がある。時間の選択欄もこの内側に収める。
-        const columns = buttonElement.closest('.cook-cols');
-        const margin = columns ? 0 : 8;
-        const anchor = popoverElement.parentElement ?? buttonElement;
-        const anchorRect = anchor.getBoundingClientRect();
-        const popoverRect = popoverElement.getBoundingClientRect();
-        const pane = columns ?? buttonElement.closest('.cook-preview-view, .view-content, .workspace-leaf-content');
-        const paneRect = pane?.getBoundingClientRect();
-        const boundaryLeft = paneRect?.left ?? 0;
-        const boundaryRight = paneRect?.right ?? window.innerWidth;
-        const targetLeft = Math.min(
-            Math.max(anchorRect.left, boundaryLeft + margin),
-            Math.max(boundaryLeft + margin, boundaryRight - popoverRect.width - margin),
-        );
-        popoverLeft = targetLeft - anchorRect.left;
     }
 
     function updateSelection(event: Event): void {
@@ -272,12 +243,12 @@
     {#if selectorOpen}
         <span
             bind:this={popoverElement}
+            use:positionTimerPopover
             class="cook-timer-range-popover"
             class:cook-timer-range-ready={selectorReady}
             role="dialog"
             tabindex="-1"
             aria-label={`${timerName}の時間を選択`}
-            style={`left: ${popoverLeft}px;`}
         >
             <span class="cook-timer-range-header">
                 <span class="cook-timer-range-value">{formatTime(selectedSeconds)}</span>

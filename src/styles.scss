@@ -436,7 +436,8 @@
 .cook-timer-chip .cook-timer-reset-btn:active,
 .cook-timer-chip .cook-timer-reset-btn:focus { background: transparent !important; box-shadow: none !important; }
 .cook-timer-range-popover {
-  position: absolute; z-index: var(--layer-popover, 1000); top: calc(100% + 6px);
+  position: absolute; z-index: var(--layer-popover, 1000); top: 0; left: 0;
+  overflow-y: auto; overscroll-behavior: contain;
   width: min(280px, 100cqi);
   box-sizing: border-box; padding: var(--size-4-3, 12px);
   background: var(--background-primary); color: var(--text-normal);
@@ -446,7 +447,6 @@
 .cook-timer-range-popover.cook-timer-range-ready { opacity: 1; pointer-events: auto; }
 .cook-timer-range-header {
   display: flex; align-items: center; justify-content: space-between; gap: var(--size-4-2, 8px);
-  // WebKit のつまみがスライダーの上に 7px はみ出す分を空ける。
   margin-bottom: var(--size-4-3, 12px);
 }
 .cook-timer-range-value { font-size: 1.05em; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -457,18 +457,19 @@
   color: var(--text-muted); cursor: pointer; font: inherit; font-size: 1.1em; line-height: 1;
 }
 .cook-timer-range-slider {
-  display: block; width: 100% !important; max-width: none !important; height: 24px;
+  display: block; width: 100% !important; max-width: none !important; min-height: 24px;
   margin: 0 !important; padding: 0 !important; border: 0;
   appearance: none; -webkit-appearance: none;
   background: transparent !important; box-shadow: none !important; cursor: pointer;
   touch-action: none;
 }
-.cook-timer-range-slider::-webkit-slider-runnable-track {
+.cook-timer-range-popover input.cook-timer-range-slider::-webkit-slider-runnable-track {
   width: 100%; height: 4px; border: 0; border-radius: 999px;
   background: var(--background-modifier-border-hover, var(--background-modifier-border));
 }
-.cook-timer-range-slider::-webkit-slider-thumb {
-  width: 18px; height: 18px; margin-top: -7px; border: 2px solid var(--interactive-accent);
+.cook-timer-range-popover input.cook-timer-range-slider::-webkit-slider-thumb {
+  // Obsidian のつまみの位置補正が margin-top と重ならないようにする。
+  top: 0; width: 18px; height: 18px; margin-top: -7px; border: 2px solid var(--interactive-accent);
   border-radius: 50%; -webkit-appearance: none;
   background: var(--background-primary); box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
 }
@@ -529,8 +530,8 @@
   .cook-timer-btn { min-width: 48px; min-height: 48px; }
   .cook-timer-reset-btn { flex-basis: 48px; width: 48px; height: 48px; }
   .cook-timer-range-close { width: 48px; height: 48px; }
-  .cook-timer-range-slider { height: 48px; }
-  .cook-timer-range-slider::-webkit-slider-thumb {
+  .cook-timer-range-slider { min-height: 48px; }
+  .cook-timer-range-popover input.cook-timer-range-slider::-webkit-slider-thumb {
     width: 24px; height: 24px; margin-top: -10px;
   }
   .cook-timer-range-slider::-moz-range-thumb { width: 24px; height: 24px; }
@@ -543,6 +544,13 @@
 .cook-timer-range-help {
   display: block; margin-top: var(--size-4-2, 8px); color: var(--text-faint);
   font-size: var(--font-ui-smaller); line-height: 1.4; white-space: normal; overflow-wrap: anywhere;
+}
+
+// 横向きの端末では、操作領域を維持したまま説明まで見えるよう縦の余白を詰める。
+@media (max-height: 420px) {
+  .cook-timer-range-popover { padding-block: var(--size-4-1, 4px); }
+  .cook-timer-range-header { margin-bottom: 0; }
+  .cook-timer-range-help { margin-top: var(--size-4-1, 4px); }
 }
 
 /* メモ */
