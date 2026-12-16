@@ -1,6 +1,6 @@
 import { isRecipeFile } from './recipeFiles';
 
-/** Read the current buffer, not the metadata cache (which can lag behind edits). */
+/** 編集直後はメタデータのキャッシュが古いため、現在のバッファを読む。 */
 export function isRecipeSource(path: string, source: string, parseYaml: (yaml: string) => unknown): boolean {
     if (isRecipeFile(path)) return true;
     if (!path.endsWith('.md')) return false;

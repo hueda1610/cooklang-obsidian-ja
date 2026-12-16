@@ -1,18 +1,8 @@
-/**
- * Timer Service - Manages recipe timers and audio playback
- *
- * This service handles countdown timers and audio notifications
- * for recipe timing. Provides a clean API for creating, starting,
- * and managing timers with sound effects.
- */
-
 import { Howl } from 'howler';
 import type { CooklangSettings } from '../settings';
 import type { AlarmCoordinator } from './AlarmCoordinator';
 
-/**
- * Timer state data
- */
+/** タイマーの内部状態。 */
 export interface Timer {
     id: string;
     duration: number;
@@ -33,17 +23,13 @@ export interface TimerSnapshot {
     status: TimerStatus;
 }
 
-/**
- * Configuration for TimerService
- */
+/** タイマーの開始音の設定。 */
 export interface TimerServiceConfig {
     tickSoundUrl: string;
     tickVolume?: number;
 }
 
-/**
- * TimerService - Manages countdown timers and audio notifications
- */
+/** レシピごとのカウントダウンと音声通知を管理する。 */
 export class TimerService {
     private timers: Map<string, Timer> = new Map();
     private timerIdsByKey: Map<string, string> = new Map();
@@ -56,10 +42,9 @@ export class TimerService {
     };
 
     /**
-     * Create a new TimerService
-     * @param settings - Plugin settings
-     * @param config - Tick sound URL and volume
-     * @param alarms - Completion alerts shared by all recipe views
+     * @param settings プラグインの設定
+     * @param config 開始音の URL と音量
+     * @param alarms 各レシピのビューで共有する完了通知
      */
     constructor(
         private settings: Pick<CooklangSettings, 'timersTick'>,
@@ -109,7 +94,7 @@ export class TimerService {
         };
     }
 
-    /** Cancel and forget the timer assigned to a rendered timer control. */
+    /** 画面上の操作ボタンに対応するタイマーを停止して削除する。 */
     public reset(key: string): void {
         const timerId = this.timerIdsByKey.get(key);
         const timer = timerId ? this.timers.get(timerId) : undefined;
@@ -124,11 +109,12 @@ export class TimerService {
     }
 
     /**
-     * Start a countdown timer
-     * @param seconds - Duration in seconds
-     * @param name - Timer name/label
-     * @param onTick - Callback fired every second with remaining time
-     * @returns Timer ID for managing the timer
+     * カウントダウンを開始する。
+     * @param seconds 設定時間（秒）
+     * @param name タイマー名
+     * @param onTick 毎秒、残り時間を受け取るコールバック
+     * @param key 画面上の操作ボタンとタイマーを対応付けるキー
+     * @returns 管理用のタイマー ID
      */
     public startTimer(
         seconds: number,
@@ -149,7 +135,7 @@ export class TimerService {
             endsAt: Date.now() + seconds * 1000,
         };
 
-        // Play tick sound when timer starts
+        // 開始音を鳴らす。
         this.playTick();
 
         const intervalId = window.setInterval(() => this.updateRunningTimer(timer, onTick), 1000);
@@ -166,10 +152,7 @@ export class TimerService {
         return timer.id;
     }
 
-    /**
-     * Stop a running timer
-     * @param timerId - ID of timer to stop
-     */
+    /** 指定したタイマーを停止し、完了通知も閉じる。 */
     public stopTimer(timerId: string): void {
         this.alarms.dismiss(timerId);
         const timer = this.timers.get(timerId);
@@ -180,16 +163,13 @@ export class TimerService {
         this.notifyTimer(timerId);
     }
 
-    /**
-     * Pause a running timer
-     * @param timerId - ID of timer to pause
-     */
+    /** 動作中のタイマーを一時停止する。 */
     public pauseTimer(timerId: string): void {
         const timer = this.timers.get(timerId);
         if (!timer?.isRunning) return;
 
-        // Reconcile against wall time before pausing. A backgrounded mobile
-        // WebView may not have delivered any interval callbacks in the meantime.
+        // モバイルの WebView はバックグラウンドで定期処理が止まる場合がある。
+        // 一時停止する前に、現在時刻から残り時間を再計算する。
         this.updateRunningTimer(timer);
         if (!timer.isRunning) return;
 
@@ -199,11 +179,7 @@ export class TimerService {
         this.notifyTimer(timerId);
     }
 
-    /**
-     * Resume a paused timer
-     * @param timerId - ID of timer to resume
-     * @param onTick - Callback for timer updates
-     */
+    /** 一時停止中のタイマーを再開し、毎秒 onTick に残り時間を渡す。 */
     public resumeTimer(timerId: string, onTick: (remaining: number) => void = () => {}): void {
         const timer = this.timers.get(timerId);
         if (!timer || timer.isRunning || timer.remaining <= 0) return;
@@ -216,10 +192,7 @@ export class TimerService {
         this.notifyTimer(timerId);
     }
 
-    /**
-     * Reset a timer to its original duration
-     * @param timerId - ID of timer to reset
-     */
+    /** タイマーの残り時間を開始時の設定に戻す。 */
     public resetTimer(timerId: string): void {
         const timer = this.timers.get(timerId);
         if (timer) {
@@ -231,19 +204,12 @@ export class TimerService {
         }
     }
 
-    /**
-     * Get timer state
-     * @param timerId - ID of timer
-     * @returns Timer object or undefined if not found
-     */
+    /** 指定したタイマーの状態を返す。該当するタイマーがなければ undefined。 */
     public getTimer(timerId: string): Timer | undefined {
         return this.timers.get(timerId);
     }
 
-    /**
-     * Get all active timers
-     * @returns Array of all timers
-     */
+    /** 管理中のタイマーをすべて返す。 */
     public getAllTimers(): Timer[] {
         return Array.from(this.timers.values());
     }
@@ -254,22 +220,17 @@ export class TimerService {
         return timer ? this.snapshot(timer) : null;
     }
 
-    /**
-     * Play tick sound
-     */
+    /** 設定に従って開始音を鳴らす。 */
     public playTick(): void {
         if (this.settings.timersTick) this.tickSound.play();
     }
 
-    /**
-     * Stop all timers and clean up
-     */
+    /** すべてのタイマーを停止し、リソースを解放する。 */
     public dispose(): void {
         if (typeof document !== 'undefined') {
             document.removeEventListener('visibilitychange', this.handleVisibilityChange);
         }
 
-        // Stop all running timers
         for (const timer of this.timers.values()) {
             this.alarms.dismiss(timer.id);
             if (timer.intervalId !== undefined) {
@@ -281,13 +242,11 @@ export class TimerService {
         this.keysByTimerId.clear();
         this.listeners.clear();
 
-        // The plugin owns the shared alarm; this view owns only its tick sound.
+        // 共通のアラーム音はプラグインが管理するため、ここでは開始音だけを解放する。
         this.tickSound.unload();
     }
 
-    /**
-     * Generate unique timer ID
-     */
+    /** タイマーごとに一意の ID を発行する。 */
     private generateTimerId(): string {
         return `timer_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     }
@@ -300,8 +259,8 @@ export class TimerService {
             this.clearTimerInterval(timer);
             timer.isRunning = false;
             timer.endsAt = undefined;
-            // Register the alert before callbacks, which may reset or dispose
-            // the timer synchronously when they receive its completed state.
+            // 完了時のコールバックがタイマーを直ちにリセット・破棄できるよう、
+            // 先にアラームを登録する。
             this.alarms.notify(timer.id, timer.label);
         }
 

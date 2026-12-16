@@ -1,15 +1,4 @@
-/**
- * Pure helpers for matching Cooklang per-step images.
- *
- * Convention (https://cooklang.org/docs/conventions/): a step image is a sibling
- * file named "<recipeBasename>.<stepNumber>.<ext>" where stepNumber is the
- * 1-based position of the step across the whole recipe (the first step's image
- * ends in ".1"). The main/title image is "<recipeBasename>.<ext>" with no
- * numeric suffix.
- *
- * Generic over a minimal { basename, extension } shape so this stays free of
- * the Obsidian runtime and unit-testable.
- */
+/** 同じフォルダー内の「レシピ名.手順番号.拡張子」を使う。最初の手順は .1、完成写真には番号を付けない。 */
 export interface ImageLike {
     basename: string;
     extension: string;
@@ -23,10 +12,7 @@ export function getRecipeStepImage<T extends ImageLike>(stepNumber: number, base
     return null;
 }
 
-/**
- * Returns the 1-based step number encoded in an image basename, or null if the
- * basename is not a "<recipeBasename>.<digits>" step image.
- */
+/** レシピ名に続く数値の接尾辞を取り出す。数字以外を含めば手順画像として扱わない。 */
 export function extractStepNumber(imageBasename: string, recipeBasename: string): number | null {
     const prefix = recipeBasename + '.';
     if (!imageBasename.startsWith(prefix)) return null;

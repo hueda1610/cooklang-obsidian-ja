@@ -1,3 +1,4 @@
+import { ingredientUnits } from './utils/japaneseQuantities';
 import { TextFileView, WorkspaceLeaf, type ViewStateResult, type Menu, Notice, Scope, normalizePath } from 'obsidian';
 import type { CooklangSettings } from './settings';
 import { parserService } from './services/ParserService';
@@ -11,7 +12,7 @@ import CookViewRoot from './ui/CookViewRoot.svelte';
 import type { RecipeHostAdapter, RecipeRenderModel } from './ui/types';
 import { recipeName } from './utils/recipeFiles';
 
-/** Interactive preview only. Obsidian owns every source editor. */
+/** 操作用のプレビュー。ソースの編集は Obsidian 標準のエディタに任せる。 */
 export class CookView extends TextFileView {
     private previewStore = writable<RecipeRenderModel | null>(null);
     private component: ReturnType<typeof mount>;
@@ -35,8 +36,8 @@ export class CookView extends TextFileView {
 
     async onload(): Promise<void> {
         super.onload();
-        this.addAction('file-down', 'Export recipe to PDF', () => { void this.exportPdf(); });
-        this.addAction('edit-3', 'Edit recipe source', () => { void this.editSource(this.leaf); });
+        this.addAction('file-down', 'レシピをPDFに書き出す', () => { void this.exportPdf(); });
+        this.addAction('edit-3', 'レシピのソースを編集', () => { void this.editSource(this.leaf); });
         await parserService.initialize();
         if (!this.disposed) this.renderPreview();
     }
@@ -44,40 +45,47 @@ export class CookView extends TextFileView {
     onunload(): void {
         this.disposed = true;
         void unmount(this.component);
-        // The plugin's session registry owns timers and checklist state.
+        // タイマーと材料のチェック状態はプラグイン側でセッションごとに管理する。
     }
 
     onPaneMenu(menu: Menu, source: string): void {
         super.onPaneMenu(menu, source);
-        menu.addItem(item => item.setTitle('Export recipe to PDF').setIcon('file-down').onClick(() => this.exportPdf()));
-        menu.addItem(item => item.setTitle('Edit recipe source').setIcon('file-pen')
+        menu.addItem(item => item.setTitle('レシピをPDFに書き出す').setIcon('file-down').onClick(() => this.exportPdf()));
+        menu.addItem(item => item.setTitle('レシピのソースを編集').setIcon('file-pen')
             .onClick(() => this.editSource(this.leaf)));
     }
 
     async exportPdf(): Promise<void> {
+        const model = get(this.previewStore);
+        if (!model?.file || model.file !== this.file) {
+            new Notice('レシピの読み込みが終わってから、もう一度お試しください。');
+            return;
+        }
+        let message = 'PDF用フォントを読み込めませんでした。設定で保管庫内の日本語対応フォント（.ttf または .otf）を選び直してください。';
         try {
-            const model = get(this.previewStore);
-            if (!model?.file || model.file !== this.file) throw new Error('Recipe preview is still loading.');
             const { vault } = this.app;
             const base = model.file.path.replace(/(?:\.cook)?\.md$|\.cook$/i, '');
             const readFont = async (path: string) => {
                 if (!/\.(ttf|otf)$/i.test(path) || path.split(/[\\/]/).includes('..') || /^(?:[a-z]:|[\\/])/i.test(path))
-                    throw new Error('Choose a .ttf or .otf font path inside the vault.');
+                    throw new Error(message);
                 return new Uint8Array(await vault.adapter.readBinary(normalizePath(path)));
             };
             const regular = this.settings.pdfFontPath?.trim(), bold = this.settings.pdfBoldFontPath?.trim();
             const fonts = regular && { regular: await readFont(regular), bold: bold ? await readFont(bold) : undefined };
+            message = '';
             const buffer = new Uint8Array(await createPdf(model, fonts || undefined)).buffer;
+            message = 'PDFを保存できませんでした。保管庫に書き込めるか確認してください。';
             for (let n = 1; ; n++) {
                 const path = base + (n === 1 ? '' : ' (' + n + ')') + '.pdf';
                 if (await vault.adapter.exists(path)) continue;
                 try { await vault.createBinary(path, buffer); }
                 catch (error) { if (await vault.adapter.exists(path)) continue; throw error; }
-                new Notice('Saved ' + path);
+                new Notice(`${path} を保存しました。`);
                 return;
             }
         } catch (error) {
-            new Notice('PDF export failed: ' + (error instanceof Error ? error.message : String(error)));
+            console.error('PDFの書き出しに失敗しました。', error);
+            new Notice(message || (error instanceof Error ? error.message : 'PDFの書き出しに失敗しました。'));
         }
     }
 
@@ -95,9 +103,9 @@ export class CookView extends TextFileView {
         this.currentSession = null;
     }
 
-    getDisplayText(): string { return this.file ? recipeName(this.file.path) : 'Cooklang (no file)'; }
-    // New navigation must go through the registered native view and routing policy.
-    // Otherwise Obsidian reuses this preview for unrelated Markdown notes.
+    getDisplayText(): string { return this.file ? recipeName(this.file.path) : 'Cooklang（ファイル未選択）'; }
+    // 通常の Markdown ノートでこのプレビューが再利用されないよう、
+    // ファイルを開くときは必ず標準ビューを経由して表示先を決める。
     canAcceptExtension(_extension: string): boolean { return false; }
     getViewType(): string { return 'cook'; }
     getIcon(): string { return 'document-cook'; }
@@ -117,7 +125,7 @@ export class CookView extends TextFileView {
             if (typeof state.currentStep === 'number' && Number.isInteger(state.currentStep)) session.currentStep = state.currentStep;
             if (isReferenceScaleRequest(state.referenceScale)) session.pendingReferenceScale = state.referenceScale;
         }
-        // Migrate previously persisted standalone source editors after setState completes.
+        // 旧版で保存した独自エディタは setState の完了後に標準エディタへ移行する。
         if (state.mode === 'source') {
             const file = this.file;
             window.setTimeout(() => {
@@ -132,16 +140,19 @@ export class CookView extends TextFileView {
         if (this.disposed || typeof this.data !== 'string' || !parserService.isReady()) return;
         const session = this.session;
         if (!session) return;
-        let [recipe] = parserService.parse(this.data, session.scale);
-        const [baseRecipe] = parserService.parse(this.data);
+        const units = ingredientUnits(this.settings.ingredientUnits);
+        let [recipe] = parserService.parse(this.data, session.scale, units);
+        const [baseRecipe] = parserService.parse(this.data, undefined, units);
+        // WASM は未指定の人数と負数・小数の人数をいずれも null として返す。
+        const servings = baseRecipe.servings ?? baseRecipe.rawMetadata.get('servings');
         if (session.pendingReferenceScale) {
             session.scale = computeReferenceScale(session.pendingReferenceScale,
-                baseRecipe.servings, baseRecipe.rawMetadata.get('yield'));
+                servings, baseRecipe.rawMetadata.get('yield'));
             session.pendingReferenceScale = null;
-            [recipe] = parserService.parse(this.data, session.scale);
+            [recipe] = parserService.parse(this.data, session.scale, units);
         }
         const { baseServings, displayServings } = deriveServingsState(
-            parseServingsValue(baseRecipe.servings), session.scale);
+            parseServingsValue(servings), session.scale);
         this.previewStore.set({
             instanceId: session.instanceId, interactive: true, recipe, file: this.file,
             settings: this.settings, host: this.host, timers: session.timers,

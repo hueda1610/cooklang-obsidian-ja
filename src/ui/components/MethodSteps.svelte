@@ -1,11 +1,6 @@
 <script lang="ts">
     import type { TFile } from 'obsidian';
-    import {
-        createUnitMap,
-        DEFAULT_HOURS_LABELS,
-        DEFAULT_MINUTES_LABELS,
-        DEFAULT_SECONDS_LABELS,
-    } from '../../utils/timeFormatters';
+    import { timerUnitMap } from '../../utils/timeFormatters';
     import { getSections, type StepView } from '../../utils/sectionHelpers';
     import { getRecipeStepImage } from '../../utils/stepImages';
     import { recipeImageBasenames } from '../../utils/recipeFiles';
@@ -15,11 +10,7 @@
 
     let { model, allImages }: { model: RecipeRenderModel; allImages: TFile[] } = $props();
     let sections = $derived(getSections(model.recipe));
-    let unitMap = $derived(createUnitMap(
-        model.settings.minutesLabel || DEFAULT_MINUTES_LABELS,
-        model.settings.hoursLabel || DEFAULT_HOURS_LABELS,
-        model.settings.secondsLabel || DEFAULT_SECONDS_LABELS,
-    ));
+    let unitMap = $derived(timerUnitMap(model.settings));
 
     function stepImage(step: StepView): TFile | null {
         if (!model.settings.showImages || !model.file) return null;
@@ -42,7 +33,7 @@
 </script>
 
 <section class="cook-steps" id="cook-steps">
-    <h2 class="cook-section-title">{model.settings.methodLabel || 'Method'}</h2>
+    <h2 class="cook-section-title">{model.settings.methodLabel || '作り方'}</h2>
     {#each sections as section}
         {#if section.name}
             <h3 class="cook-section-band">{section.name}</h3>
@@ -70,7 +61,7 @@
                         <button
                             type="button"
                             class="cook-step-toggle cook-step-n"
-                            aria-label={`${current ? 'Clear' : 'Mark'} step ${step.globalIndex + 1} as current`}
+                            aria-label={`手順${step.globalIndex + 1}${current ? 'の選択を解除' : 'を現在の手順にする'}`}
                             aria-pressed={current}
                             onclick={() => model.callbacks.onStepActivate(step.globalIndex)}
                         >{step.globalIndex + 1}.</button>
@@ -92,7 +83,7 @@
                             <figure class="cook-step-image">
                                 <img
                                     src={model.host.getResourcePath(image)}
-                                    alt={`Step ${step.globalIndex + 1}`}
+                                    alt={`手順${step.globalIndex + 1}の写真`}
                                     loading="lazy"
                                     decoding="async"
                                 />

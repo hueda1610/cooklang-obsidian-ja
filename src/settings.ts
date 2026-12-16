@@ -1,372 +1,301 @@
-import { App, Plugin, PluginSettingTab, Setting } from 'obsidian';
-import { CookView } from './cookView';
+import { App, ButtonComponent, Modal, Notice, Plugin, PluginSettingTab, Setting, TextAreaComponent, type DropdownComponent, type TextComponent } from 'obsidian';
+import { createUiInstanceId } from './ui/instanceIds';
+import type { CooklangSettings } from './utils/cooklangSettings';
 import { RECIPE_FORMATS, type RecipeFormat } from './utils/recipeFiles';
+import { defaultUnits, parseIngredientUnits } from './utils/japaneseQuantities';
+import { conventionFields, isValidServings, parseTemplateTags, type RecipeTemplate } from './utils/recipeTemplate';
+import { DEFAULT_HOURS_LABELS, DEFAULT_MINUTES_LABELS, DEFAULT_SECONDS_LABELS } from './utils/timeFormatters';
+
+export { CooklangSettings } from './utils/cooklangSettings';
 
 declare class CookPlugin extends Plugin {
   settings: CooklangSettings;
   reloadCookViews(): void;
 }
 
-export class CooklangSettings {
-  /** Internal marker used to show release notes only once per plugin version. */
-  lastSeenVersion?: string;
-  pdfFontPath?: string;
-  pdfBoldFontPath?: string;
-  showImages: boolean = true;
-  showIngredientList: boolean = true;
-  showCookwareList: boolean = true;
-  showTimersList: boolean = false;
-  showTotalTime: boolean = true;
-  showTimersInline: boolean = true;
-  showQuantitiesInline: boolean = false;
-  timersTick: boolean = true;
-  timersRing: boolean = true;
-  highlightIngredientCookware: boolean = false;
-  groupIngredientsBySection: boolean = false;
-  defaultView: 'source' | 'preview' = 'source';
-  defaultRecipeFormat: RecipeFormat = 'cook';
-  showServingsScaler: boolean = true;
-  twoColumnLayout: boolean = true;
-  enableStepTracking: boolean = true;
-  servingsLabel: string = "";
-  metadataLabel: string = "";
-  ingredientLabel: string = "";
-  cookwareLabel: string = "";
-  timersLabel: string = "";
-  methodLabel: string = "";
-  secondsLabel: string = "";
-  minutesLabel: string = "";
-  hoursLabel: string = "";
-}
+type ToggleKey = {
+  [K in keyof CooklangSettings]-?: CooklangSettings[K] extends boolean ? K : never
+}[keyof CooklangSettings];
+
+type LabelKey = Extract<keyof CooklangSettings, `${string}Label`>;
 
 export class CookSettingsTab extends PluginSettingTab {
-  plugin: CookPlugin;
-  constructor(app: App, plugin: CookPlugin) {
+  constructor(app: App, private plugin: CookPlugin) {
     super(app, plugin);
-    this.plugin = plugin;
+  }
+
+  private saving?: Promise<boolean>;
+  private saveQueued = false;
+
+  private save(refresh = false): Promise<boolean> {
+    // すべての設定を同じファイルに保存する。書き込み中の変更は次の1回にまとめる。
+    if (!this.saving || !this.saveQueued) {
+      this.saveQueued = true;
+      this.saving = (this.saving ?? Promise.resolve()).then(async () => {
+        this.saveQueued = false;
+        try {
+          await this.plugin.saveData(this.plugin.settings);
+          return true;
+        } catch (error) {
+          console.error('レシピの設定を保存できませんでした。', error);
+          new Notice('レシピの設定を保存できませんでした。保管庫に書き込めるか確認してください。');
+          return false;
+        }
+      });
+    }
+    if (refresh) this.plugin.reloadCookViews();
+    return this.saving;
+  }
+
+  private displayIngredientUnits(): void {
+    const { settings } = this.plugin;
+    const row = new Setting(this.containerEl)
+      .setClass('cook-unit-setting')
+      .setName('材料の単位')
+      .setDesc('カンマ・読点・改行・空白で区切ってください。変更は自動保存されます。% で指定した単位は常に使えます。');
+    const area = new TextAreaComponent(row.controlEl);
+    area.inputEl.setAttribute('aria-label', '材料の単位');
+    area.inputEl.rows = 4;
+    area.setPlaceholder('例　g、個、粒').setValue(settings.ingredientUnits);
+    const feedback = row.controlEl.createDiv({ cls: 'cook-unit-feedback' });
+    const status = feedback.createDiv({ attr: { role: 'status' } });
+    const warning = feedback.createDiv({ cls: 'cook-unit-warning' });
+    warning.id = createUiInstanceId('cook-unit-warning');
+    area.inputEl.setAttribute('aria-describedby', warning.id);
+
+    const reset = new ButtonComponent(row.controlEl);
+    let revision = 0;
+    const update = async (value: string, saving?: Promise<boolean>) => {
+      const current = ++revision;
+      const { units, invalid } = parseIngredientUnits(value);
+      reset.setDisabled(value === defaultUnits);
+      area.inputEl.setAttribute('aria-invalid', String(invalid.length > 0));
+      warning.setText(invalid.length
+        ? `「${invalid.join('」「')}」は計算に使えません。単位には文字だけを入力してください。` : '');
+      const count = `有効な単位 ${units.length}件`;
+      status.setText(saving ? `保存中…　${count}` : count);
+      if (!saving) return;
+      const saved = await saving;
+      if (current === revision) status.setText(`${saved ? '保存済み' : '保存に失敗しました'}　${count}`);
+    };
+    const change = (value: string) => {
+      settings.ingredientUnits = value;
+      return update(value, this.save(true));
+    };
+    area.onChange(change);
+    reset.setButtonText('既定に戻す').onClick(() => {
+      const dialog = new Modal(this.app);
+      dialog.setTitle('材料の単位を既定に戻しますか？');
+      dialog.contentEl.createEl('p', {
+        text: '独自に追加した単位は一覧から削除され、外した既定の単位は元に戻ります。レシピの原文は変わりません。',
+      });
+      const buttons = dialog.contentEl.createDiv({ cls: 'modal-button-container' });
+      const cancel = new ButtonComponent(buttons).setButtonText('キャンセル').onClick(() => dialog.close());
+      new ButtonComponent(buttons).setButtonText('既定に戻す').setWarning().onClick(() => {
+        dialog.close();
+        area.setValue(defaultUnits);
+        return change(defaultUnits);
+      });
+      dialog.open();
+      try {
+        cancel.buttonEl.focus({ preventScroll: true });
+      } catch {
+        cancel.buttonEl.focus();
+      }
+    });
+    void update(settings.ingredientUnits, this.saving);
+  }
+
+  private displayTemplate(): void {
+    const { containerEl } = this;
+    const template = this.plugin.settings.recipeTemplate;
+    new Setting(containerEl).setName('新規レシピのプロパティ').setHeading();
+    new Setting(containerEl)
+      .setName('レシピの識別子（recipe: true）')
+      .setDesc('.md と .cook.md には必ず追加します。以下の項目はオンにしたものだけを全形式の新規レシピに追加します。');
+
+    const property = (key: keyof RecipeTemplate, label: string, description: string) => {
+      const field = template[key];
+      const row = new Setting(containerEl)
+        .setClass('cook-template-setting')
+        .setName(`${label}（${key}）`)
+        .setDesc(description);
+      let editor: TextComponent | DropdownComponent;
+      const valueLabel = `${label}の初期値`;
+      if (key === 'done') {
+        row.addDropdown(dropdown => {
+          editor = dropdown;
+          dropdown.selectEl.setAttribute('aria-label', valueLabel);
+          dropdown.addOption('false', '未完了').addOption('true', '完了')
+            .setValue(String(template.done.value))
+            .setDisabled(!field.enabled)
+            .onChange(value => {
+              template.done.value = value === 'true';
+              return this.save();
+            });
+        });
+      } else {
+        row.addText(text => {
+          editor = text;
+          text.inputEl.setAttribute('aria-label', valueLabel);
+          if (key === 'servings') text.inputEl.inputMode = 'numeric';
+          const current = template[key].value;
+          text.setValue(Array.isArray(current) ? current.join(', ') : String(current ?? ''))
+            .setPlaceholder('空欄')
+            .setDisabled(!field.enabled)
+            .onChange(value => {
+              if (key === 'servings') {
+                const input = value.trim();
+                const count = Number(input);
+                if (input && (!/^\d+$/.test(input) || !isValidServings(count))) {
+                  text.inputEl.setAttribute('aria-invalid', 'true');
+                  row.setDesc('空欄にするか、1〜1000の整数を入力してください。直前の有効な値を保持しています。');
+                  return;
+                }
+                text.inputEl.removeAttribute('aria-invalid');
+                row.setDesc(description);
+                template.servings.value = input ? count : null;
+              } else if (key === 'tags') {
+                template.tags.value = parseTemplateTags(value);
+              } else {
+                template[key].value = value;
+              }
+              return this.save();
+            });
+        });
+      }
+      row.addToggle(toggle => {
+        toggle.toggleEl.setAttribute('aria-label', `${label}を新規レシピに追加`);
+        toggle.toggleEl.createSpan({ cls: 'cook-template-thumb', attr: { 'aria-hidden': 'true' } });
+        toggle.setValue(field.enabled).onChange(enabled => {
+          field.enabled = enabled;
+          editor.setDisabled(!enabled);
+          return this.save();
+        });
+      });
+    };
+    property('title', 'タイトル', 'レシピの名前です。空欄のときはプレビューにファイル名を表示します。');
+    property('servings', '人数', '空欄または1〜1000の整数を指定します。');
+    property('tags', 'タグ', '複数のタグはカンマまたは読点で区切ります。');
+    property('image', '画像', '画像のURLを指定します。画像を表示するときに外部サイトへ接続します。');
+    property('done', '完了状態', '完了または未完了を選びます。');
+    const hints: Partial<Record<keyof RecipeTemplate, string>> = {
+      yield: '例 500%ml、350%g', diet: '複数の項目は読点で区切ります。',
+      locale: '例 ja_JP', source: '書籍名やURLを指定します。',
+      time: '例 1h30m', 'prep time': '例 15min', 'cook time': '例 30min',
+    };
+    for (const key of Object.keys(conventionFields) as (keyof typeof conventionFields)[]) {
+      property(key, conventionFields[key], hints[key] ?? '新しいレシピに入れる文字列です。');
+    }
   }
 
   display(): void {
-    let { containerEl } = this;
-
+    const { containerEl } = this;
+    const { settings } = this.plugin;
     containerEl.empty();
 
     new Setting(containerEl)
-      .setName('New recipe format')
-      .setDesc('Markdown recipes support Obsidian properties, search, and note embeds. Existing files are unchanged.')
-      .addDropdown(dropdown => dropdown
-        .addOption('cook', '.cook')
-        .addOption('cook.md', '.cook.md')
-        .addOption('md', '.md with recipe: true')
-        .setValue(this.plugin.settings.defaultRecipeFormat)
-        .onChange(async value => {
-          if (!RECIPE_FORMATS.includes(value as RecipeFormat)) return;
-          this.plugin.settings.defaultRecipeFormat = value as RecipeFormat;
-          await this.plugin.saveData(this.plugin.settings);
-        }));
+      .setName('新規レシピのファイル形式')
+      .setDesc('Markdown 形式では Obsidian のプロパティ、検索、ノートの埋め込みが使えます。既存ファイルは変更しません。')
+      .addDropdown(dropdown => {
+        dropdown.selectEl.setAttribute('aria-label', '新規レシピのファイル形式');
+        dropdown
+          .addOption('md', '.md（recipe: true）')
+          .addOption('cook.md', '.cook.md（recipe: true）')
+          .addOption('cook', '.cook')
+          .setValue(settings.defaultRecipeFormat)
+          .onChange(value => {
+            if (!RECIPE_FORMATS.includes(value as RecipeFormat)) return;
+            settings.defaultRecipeFormat = value as RecipeFormat;
+            return this.save();
+          });
+      });
 
-    new Setting(containerEl).setName('PDF export').setHeading();
-    const { settings } = this.plugin;
+    this.displayIngredientUnits();
+    this.displayTemplate();
+
+    new Setting(containerEl).setName('PDFの書き出し').setHeading();
     const paths = this.app.vault.getFiles().map(file => file.path)
       .filter(path => /\.(ttf|otf)$/i.test(path)).sort((a, b) => a.localeCompare(b));
     const fontPicker = (key: 'pdfFontPath' | 'pdfBoldFontPath', name: string, fallback: string, desc: string) =>
       new Setting(containerEl).setName(name).setDesc(desc).addDropdown(dropdown => {
+        dropdown.selectEl.setAttribute('aria-label', name);
         const selected = settings[key] ?? '';
         dropdown.addOption('', fallback);
         for (const path of paths) dropdown.addOption(path, path);
-        if (selected && !paths.includes(selected)) dropdown.addOption(selected, selected + ' (unavailable)');
+        if (selected && !paths.includes(selected)) dropdown.addOption(selected, selected + '（利用不可）');
         dropdown.setValue(selected).onChange(value => {
           settings[key] = value;
           boldPicker.setDisabled(!settings.pdfFontPath);
-          return this.plugin.saveData(settings);
+          return this.save();
         });
       });
-    fontPicker('pdfFontPath', 'PDF font', 'Helvetica (built-in)',
-      'Copy a .ttf or .otf file into this vault and reopen settings. Only exported PDFs use this font.');
-    const boldPicker = fontPicker('pdfBoldFontPath', 'PDF bold font', 'Same as PDF font',
-      'Choose a bold face for your custom PDF font.').setDisabled(!settings.pdfFontPath);
+    fontPicker('pdfFontPath', 'PDFのフォント', 'Helvetica（内蔵）',
+      '日本語対応の .ttf または .otf を保管庫にコピーし、設定を開き直してください。未指定の場合や字形がない場合は日本語の行を端末のフォントで画像化します。文字が□になる場合は日本語対応フォントを指定してください。');
+    const boldPicker = fontPicker('pdfBoldFontPath', 'PDFの太字フォント', '通常のフォントと同じ',
+      'PDFの見出しなどに使う太字のフォントを選びます。').setDisabled(!settings.pdfFontPath);
 
+    new Setting(containerEl).setName('プレビュー').setHeading();
     new Setting(containerEl)
-      .setName('Preview Options')
-      .setHeading();
+      .setName('既定の表示モード')
+      .setDesc('レシピを新しいタブで開いたときの表示を選びます。')
+      .addDropdown(dropdown => {
+        dropdown.selectEl.setAttribute('aria-label', '既定の表示モード');
+        dropdown
+          .addOption('source', 'ソース（編集）')
+          .addOption('preview', 'プレビュー')
+          .setValue(settings.defaultView)
+          .onChange(value => {
+            settings.defaultView = value === 'preview' ? 'preview' : 'source';
+            return this.save();
+          });
+      });
 
-    new Setting(containerEl)
-      .setName('Default view')
-      .setDesc('Which mode to show when a recipe opens in a new tab (e.g. selecting it in the file tree)')
-      .addDropdown(dropdown => dropdown
-        .addOption('source', 'Source (editor)')
-        .addOption('preview', 'Preview')
-        .setValue(this.plugin.settings.defaultView)
-        .onChange((value: string) => {
-          this.plugin.settings.defaultView = value === 'preview' ? 'preview' : 'source';
-          this.plugin.saveData(this.plugin.settings);
-        }));
+    const option = (key: ToggleKey, name: string, desc: string) =>
+      new Setting(containerEl).setName(name).setDesc(desc).addToggle(toggle => {
+        toggle.toggleEl.setAttribute('aria-label', name);
+        toggle.setValue(settings[key]).onChange(value => {
+          settings[key] = value;
+          return this.save(true);
+        });
+      });
+    option('showImages', '画像を表示', 'レシピの完成写真と手順ごとの画像を表示します。');
+    option('showIngredientList', '材料一覧を表示', 'レシピの冒頭に材料を一覧表示します。');
+    option('groupIngredientsBySection', 'セクションごとに材料をまとめる', '「= 見出し」のあるレシピで、セクション別に材料を表示します。');
+    option('highlightIngredientCookware', '材料と調理器具を強調表示', '作り方の中で材料と調理器具を色分けします。');
+    option('showServingsScaler', '人数の変更', '人数と分量を変更する＋と−のボタンを表示します。');
+    option('twoColumnLayout', '2列表示', '広い画面では材料と作り方を横に並べ、狭い画面では縦に並べます。');
+    option('enableStepTracking', '手順の進捗管理', '手順を選ぶと、それより前の手順を薄く表示します。');
+    option('showCookwareList', '調理器具一覧を表示', 'レシピの冒頭に調理器具を一覧表示します。');
+    option('showQuantitiesInline', '手順に分量を表示', '作り方の中で材料名に分量を添えます。');
 
-    new Setting(containerEl)
-      .setName('Show images')
-      .setDesc('Show images in the recipe (see https://cooklang.org/docs/spec/#adding-pictures)')
-      .addToggle(toggle => toggle
-        .setValue(this.plugin.settings.showImages)
-        .onChange((value: boolean) => {
-          this.plugin.settings.showImages = value;
-          this.plugin.saveData(this.plugin.settings);
-          this.plugin.reloadCookViews();
-        }));
+    new Setting(containerEl).setName('タイマー').setHeading();
+    option('showTimersList', 'タイマー一覧を表示', 'レシピの冒頭にタイマーを一覧表示します。');
+    option('showTimersInline', '手順からタイマーを操作', '作り方の中の時間を選んでタイマーを開始できます。');
+    option('showTotalTime', '合計時間を表示', 'レシピの冒頭に、指定された合計時間または準備時間と調理時間の合計を表示します。');
+    option('timersTick', 'タイマーの動作音', 'タイマーの動作中に秒を刻む音を鳴らします。');
+    option('timersRing', 'タイマー終了時のアラーム', '終了通知をすべて閉じるまで音を鳴らします。オフでも通知は表示します。');
 
-    new Setting(containerEl)
-      .setName('Show ingredient list')
-      .setDesc('Show the list of ingredients at the top of the recipe')
-      .addToggle(toggle => toggle
-        .setValue(this.plugin.settings.showIngredientList)
-        .onChange((value: boolean) => {
-          this.plugin.settings.showIngredientList = value;
-          this.plugin.saveData(this.plugin.settings);
-          this.plugin.reloadCookViews();
-        }));
+    new Setting(containerEl).setName('表示名').setHeading();
+    const label = (key: LabelKey, name: string, fallback: string, desc = '空欄にすると既定の表示名を使います。') =>
+      new Setting(containerEl).setName(name).setDesc(desc).addText(text => {
+        text.inputEl.setAttribute('aria-label', name);
+        text.setValue(settings[key]).setPlaceholder(fallback).onChange(value => {
+          settings[key] = value;
+          return this.save(true);
+        });
+      });
+    label('metadataLabel', '詳細の見出し', '詳細');
+    label('ingredientLabel', '材料の見出し', '材料');
+    label('servingsLabel', '人数の単位', '人分');
+    label('cookwareLabel', '調理器具の見出し', '調理器具');
+    label('timersLabel', 'タイマーの見出し', 'タイマー');
+    label('methodLabel', '作り方の見出し', '作り方');
 
-    new Setting(containerEl)
-      .setName('Group ingredients by section')
-      .setDesc('List ingredients under each recipe section’s title (only affects recipes that use = Section headers)')
-      .addToggle(toggle => toggle
-        .setValue(this.plugin.settings.groupIngredientsBySection)
-        .onChange((value: boolean) => {
-          this.plugin.settings.groupIngredientsBySection = value;
-          this.plugin.saveData(this.plugin.settings);
-          this.plugin.reloadCookViews();
-        }));
-
-    new Setting(containerEl)
-      .setName('Highlight Ingredients & Cookware')
-      .setDesc('Highlight ingredients and cookware in different colors in the method steps')
-      .addToggle(toggle => toggle
-        .setValue(this.plugin.settings.highlightIngredientCookware)
-        .onChange((value: boolean) => {
-          this.plugin.settings.highlightIngredientCookware = value;
-          this.plugin.saveData(this.plugin.settings);
-          this.plugin.reloadCookViews();
-        }));
-
-    new Setting(containerEl)
-      .setName('Servings scaler')
-      .setDesc('Show a +/- control to rescale ingredient quantities by servings')
-      .addToggle(toggle => toggle
-        .setValue(this.plugin.settings.showServingsScaler)
-        .onChange((value: boolean) => {
-          this.plugin.settings.showServingsScaler = value;
-          this.plugin.saveData(this.plugin.settings);
-          this.plugin.reloadCookViews();
-        }));
-
-    new Setting(containerEl)
-      .setName('Two-column layout')
-      .setDesc('Show ingredients beside the steps on wide panes (stacks on narrow panes)')
-      .addToggle(toggle => toggle
-        .setValue(this.plugin.settings.twoColumnLayout)
-        .onChange((value: boolean) => {
-          this.plugin.settings.twoColumnLayout = value;
-          this.plugin.saveData(this.plugin.settings);
-          this.plugin.reloadCookViews();
-        }));
-
-    new Setting(containerEl)
-      .setName('Step tracking')
-      .setDesc('Tap a step to mark it current and dim completed steps')
-      .addToggle(toggle => toggle
-        .setValue(this.plugin.settings.enableStepTracking)
-        .onChange((value: boolean) => {
-          this.plugin.settings.enableStepTracking = value;
-          this.plugin.saveData(this.plugin.settings);
-          this.plugin.reloadCookViews();
-        }));
-
-    new Setting(containerEl)
-      .setName('Show cookware list')
-      .setDesc('Show the list of cookware at the top of the recipe')
-      .addToggle(toggle => toggle
-        .setValue(this.plugin.settings.showCookwareList)
-        .onChange((value: boolean) => {
-          this.plugin.settings.showCookwareList = value;
-          this.plugin.saveData(this.plugin.settings);
-          this.plugin.reloadCookViews();
-        }));
-
-    new Setting(containerEl)
-      .setName('Show quantities inline')
-      .setDesc('Show the ingredient quantities inline in the recipe method')
-      .addToggle(toggle => toggle
-        .setValue(this.plugin.settings.showQuantitiesInline)
-        .onChange((value: boolean) => {
-          this.plugin.settings.showQuantitiesInline = value;
-          this.plugin.saveData(this.plugin.settings);
-          this.plugin.reloadCookViews();
-        }));
-
-    new Setting(containerEl)
-      .setName('Show timers list')
-      .setDesc('Show the list of timers at the top of the recipe')
-      .addToggle(toggle => toggle
-        .setValue(this.plugin.settings.showTimersList)
-        .onChange((value: boolean) => {
-          this.plugin.settings.showTimersList = value;
-          this.plugin.saveData(this.plugin.settings);
-          this.plugin.reloadCookViews();
-        }));
-
-    new Setting(containerEl)
-      .setName('Inline interactive timers')
-      .setDesc('Allow clicking on a time in a recipe method to start a timer')
-      .addToggle(toggle => toggle
-        .setValue(this.plugin.settings.showTimersInline)
-        .onChange((value: boolean) => {
-          this.plugin.settings.showTimersInline = value;
-          this.plugin.saveData(this.plugin.settings);
-          this.plugin.reloadCookViews();
-        }));
-
-    new Setting(containerEl)
-      .setName('Show total time')
-      .setDesc('Show the total of all timers at the top of the recipe')
-      .addToggle(toggle => toggle
-        .setValue(this.plugin.settings.showTotalTime)
-        .onChange((value: boolean) => {
-          this.plugin.settings.showTotalTime = value;
-          this.plugin.saveData(this.plugin.settings);
-          this.plugin.reloadCookViews();
-        }));
-
-    new Setting(containerEl)
-      .setName('Running Timers Tick')
-      .setDesc('Play a ticking sound while a timer is running')
-      .addToggle(toggle => toggle
-        .setValue(this.plugin.settings.timersTick)
-        .onChange((value: boolean) => {
-          this.plugin.settings.timersTick = value;
-          this.plugin.saveData(this.plugin.settings);
-          this.plugin.reloadCookViews();
-        }));
-
-    new Setting(containerEl)
-      .setName('Alarm When Timers End')
-      .setDesc('Ring until all finished timer notifications are dismissed. Notifications remain visible when sound is off.')
-      .addToggle(toggle => toggle
-        .setValue(this.plugin.settings.timersRing)
-        .onChange((value: boolean) => {
-          this.plugin.settings.timersRing = value;
-          this.plugin.saveData(this.plugin.settings);
-          this.plugin.reloadCookViews();
-        }));
-
-    new Setting(containerEl)
-      .setName('Custom Labels')
-      .setHeading();
-
-    new Setting(containerEl)
-      .setName("Metadata Label")
-      .setDesc("Choose your label for the metadata")
-      .addText((text) => text
-      .setValue(this.plugin.settings.metadataLabel)
-      .setPlaceholder("Metadata")
-      .onChange(async (value) => {
-        this.plugin.settings.metadataLabel = value;
-        this.plugin.saveData(this.plugin.settings);
-        this.plugin.reloadCookViews();
-      }));
-        
-    new Setting(containerEl)
-      .setName("Ingredient Label")
-      .setDesc("Choose your label for the ingredients")
-      .addText((text) => text
-      .setValue(this.plugin.settings.ingredientLabel)
-      .setPlaceholder("Ingredients")
-      .onChange(async (value) => {
-        this.plugin.settings.ingredientLabel = value;
-        this.plugin.saveData(this.plugin.settings);
-        this.plugin.reloadCookViews();
-      }));
-
-    new Setting(containerEl)
-      .setName("Servings Label")
-      .setDesc("Choose your label for servings")
-      .addText((text) => text
-      .setValue(this.plugin.settings.servingsLabel)
-      .setPlaceholder("servings")
-      .onChange(async (value) => {
-        this.plugin.settings.servingsLabel = value;
-        this.plugin.saveData(this.plugin.settings);
-        this.plugin.reloadCookViews();
-      }));
-
-    new Setting(containerEl)
-      .setName("Cookware Label")
-      .setDesc("Choose your label for cookware")
-      .addText((text) =>
-      text
-      .setValue(this.plugin.settings.cookwareLabel)
-      .setPlaceholder("Cookware")
-      .onChange(async (value) => {
-        this.plugin.settings.cookwareLabel = value;
-        this.plugin.saveData(this.plugin.settings);
-        this.plugin.reloadCookViews();
-      }));
-
-    new Setting(containerEl)
-      .setName("Timer Label")
-      .setDesc("Choose your label for timers")
-      .addText((text) => text
-      .setValue(this.plugin.settings.timersLabel)
-      .setPlaceholder("Timers")
-      .onChange(async (value) => {
-        this.plugin.settings.timersLabel = value;
-        this.plugin.saveData(this.plugin.settings);
-        this.plugin.reloadCookViews();
-      }));
-
-    new Setting(containerEl)
-      .setName("Method Label")
-      .setDesc("Choose your label for the cooking method")
-      .addText((text) => text
-      .setValue(this.plugin.settings.methodLabel)
-      .setPlaceholder("Method")
-      .onChange(async (value) => {
-        this.plugin.settings.methodLabel = value;
-        this.plugin.saveData(this.plugin.settings);
-        this.plugin.reloadCookViews();
-      }));
-
-    new Setting(containerEl)
-      .setName("Seconds Label")
-      .setDesc("Choose your label(s) for seconds (comma separated)")
-      .addText((text) => text
-      .setValue(this.plugin.settings.secondsLabel)
-      .setPlaceholder("s,sec,secs,second,seconds")
-      .onChange(async (value) => {
-        this.plugin.settings.secondsLabel = value;
-        this.plugin.saveData(this.plugin.settings);
-        this.plugin.reloadCookViews();
-      }));
-
-    new Setting(containerEl)
-      .setName("Minutes Label")
-      .setDesc("Choose your label(s) for minutes (comma separated)")
-      .addText((text) => text
-      .setValue(this.plugin.settings.minutesLabel)
-      .setPlaceholder("m,min,mins,minute,minutes")
-      .onChange(async (value) => {
-        this.plugin.settings.minutesLabel = value;
-        this.plugin.saveData(this.plugin.settings);
-        this.plugin.reloadCookViews();
-      }));
-
-    new Setting(containerEl)
-      .setName("Hours Label")
-      .setDesc("Choose your label(s) for hours (comma separated)")
-      .addText((text) => text
-      .setValue(this.plugin.settings.hoursLabel)
-      .setPlaceholder("h,hr,hrs,hour,hours")
-      .onChange(async (value) => {
-        this.plugin.settings.hoursLabel = value;
-        this.plugin.saveData(this.plugin.settings);
-        this.plugin.reloadCookViews();
-      }));
+    new Setting(containerEl).setName('時間単位').setHeading();
+    const unitDesc = '認識する単位の別名を半角カンマで区切って追加します。既定の日本語と英語の単位も使えます。';
+    label('secondsLabel', '秒の別名', DEFAULT_SECONDS_LABELS, unitDesc);
+    label('minutesLabel', '分の別名', DEFAULT_MINUTES_LABELS, unitDesc);
+    label('hoursLabel', '時間の別名', DEFAULT_HOURS_LABELS, unitDesc);
   }
 }

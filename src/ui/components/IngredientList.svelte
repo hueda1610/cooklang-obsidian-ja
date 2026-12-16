@@ -9,7 +9,7 @@
 
 {#if groups.length}
     <section class="cook-ingredients" id="cook-ingredients">
-        <h2 class="cook-section-title">{model.settings.ingredientLabel || 'Ingredients'}</h2>
+        <h2 class="cook-section-title">{model.settings.ingredientLabel || '材料'}</h2>
         {#each groups as group, groupIndex}
             {#if group.name}
                 <h3 class="cook-ing-group-title">{group.name}</h3>
@@ -27,7 +27,7 @@
                                     class="cook-ing-checkbox"
                                     type="checkbox"
                                     {checked}
-                                    aria-label={`${checked ? 'Uncheck' : 'Check'} ${row.name}`}
+                                    aria-label={`${row.name}${checked ? 'のチェックを外す' : 'をチェックする'}`}
                                     onchange={() => model.callbacks.onIngredientToggle(row.name)}
                                 />
                             </label>

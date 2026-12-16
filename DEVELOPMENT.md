@@ -1,48 +1,42 @@
-# Dev flow
+# 開発の手順
 
-## Prerequisites
+## 開発環境を準備する
 
-- [Node.js 24 LTS](https://nodejs.org/)
-- npm 11
-
-With [nvm](https://github.com/nvm-sh/nvm), install and select the repository's
-Node.js version:
+[Node.js 24 LTS](https://nodejs.org/) と npm 11 を使います。[nvm](https://github.com/nvm-sh/nvm) を利用している場合は、リポジトリのルートで次のコマンドを実行すると、CI と同じ `.nvmrc` の指定に合わせられます。
 
 ```sh
 nvm install
 nvm use
 ```
 
-1. Create a symbolic link to the repo inside Obsidian plugins dir
+## Obsidian で動作を確認する
 
-```sh
-$ pwd
-~/Documents/Knowledge/.obsidian/plugins
-$ ln -s ../../../../Cooklang/cooklang-obsidian
-```
+1. リポジトリのルートから、テスト用の保管庫の `.obsidian/plugins/cooklang-obsidian` に開発版を配置します。macOS や Linux では次のようにシンボリックリンクを作れます。`vault` は保管庫の実際のパスに置き換えてください。既に同じ ID のプラグインがある場合は別の保管庫を使えます。
 
-2. Install dependencies
+   ```sh
+   vault="$HOME/Documents/Knowledge"
+   mkdir -p "$vault/.obsidian/plugins"
+   ln -s "$PWD" "$vault/.obsidian/plugins/cooklang-obsidian"
+   ```
 
-```sh
-npm ci
-```
+2. リポジトリのルートで依存関係を導入し、本番用にビルドします。
 
-3. Build the plugin
+   ```sh
+   npm ci
+   npm run build
+   ```
 
-```sh
-npm run build
-```
+3. Obsidian の設定で「コミュニティプラグイン」を開き、開発版を有効にします。リンクを使わない場合は、ビルド後の `main.js`、`styles.css`、`manifest.json` を上記のプラグインフォルダーにコピーしてから有効にしてください。
+4. `test-recipes/` のサンプルを保管庫にコピーし、ソース、プレビュー、Markdown への埋め込みを確認します。変更するたびにビルドしてプラグインを無効化し、再び有効にします。`npm run dev` ではファイルの変更を監視して再ビルドできます。
 
-4. Find "Cooklang Editor" plugin in community plugins, install and enable (or reenable).
+## 提出前の確認
 
-5. Rinse and repeat from step 3
-
-## Checks
-
-Pull-request CI lints commit messages, then typechecks, tests, and builds. Run the same steps locally before pushing:
+プルリクエストの CI はコミットメッセージ、型検査、テスト、本番ビルドの順に確認します。依存関係の導入後、プッシュ前に同じ検査を手元で実行します。
 
 ```sh
 npm run check
 ```
 
-`npm run commitlint` lints only the commits since `origin/main`, or `main` when `origin/main` is absent. Set `COMMITLINT_FROM` to use another base ref.
+`npm run commitlint` は `origin/main` 以降のコミットだけを対象にします。`origin/main` がない場合は `main` が基準です。別の基準を使うときは環境変数 `COMMITLINT_FROM` を指定します。
+
+実装規約と手動確認の項目は [AGENTS.md](AGENTS.md)、日本語の数量・時間の扱いや設定の仕様は[日本語版の設計書](docs/ja/設計.md)を参照してください。

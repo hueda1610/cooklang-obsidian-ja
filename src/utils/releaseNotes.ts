@@ -74,10 +74,9 @@ function changelogSections(changelog: string): ChangelogSection[] {
 }
 
 /**
- * Returns the release sections newer than the last version the user saw.
- * With no usable previous version, only the current release is returned. The
- * caller separately suppresses this for a fresh install; this fallback lets
- * users upgrading from a version that predates the stored marker see what's new.
+ * 前回確認したバージョンより新しく、現在のバージョンまでの更新履歴を返す。
+ * 前回の記録がない旧版から更新した場合は、現在のバージョンの履歴だけを返す。
+ * 初回インストール時の表示は呼び出し側で抑制する。
  */
 export function releaseNotesSince(
     changelog: string,

@@ -4,13 +4,14 @@
         ingredient_display_name,
         quantity_display,
     } from '../../recipeHelpers';
-    import { formatTimerDuration, timerDurationFromQuantity } from '../../utils/timeFormatters';
+    import { timerDurationFromQuantity } from '../../utils/timeFormatters';
     import { numericFromQuantity } from '../../utils/quantityValue';
     import type { StepPart } from '../../utils/sectionHelpers';
     import type { RecipeRenderModel } from '../types';
     import InlineText from './InlineText.svelte';
     import ReferenceLink from './ReferenceLink.svelte';
     import TimerButton from './TimerButton.svelte';
+    import TimerText from './TimerText.svelte';
 
     let {
         model,
@@ -66,7 +67,6 @@
 {:else}
     <span class="cook-timer">
         <span aria-hidden="true">⏱</span>
-        {#if duration}{' '}<span class="cook-amt">{formatTimerDuration(duration)}</span>{/if}
-        {#if part.timer.name}<span class="cook-timer-name">{part.timer.name}</span>{/if}
+        <TimerText timer={part.timer} {duration} />
     </span>
 {/if}

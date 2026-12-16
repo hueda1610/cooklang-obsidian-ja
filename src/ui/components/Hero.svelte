@@ -5,9 +5,9 @@
     import { recipeName } from '../../utils/recipeFiles';
 
     let { model, mainImage }: { model: RecipeRenderModel; mainImage: TFile | string | null } = $props();
-    let title = $derived(model.recipe.title?.trim() || (model.file && recipeName(model.file.path)) || 'Recipe');
+    let title = $derived(model.recipe.title?.trim() || (model.file && recipeName(model.file.path)) || 'レシピ');
     let description = $derived(model.recipe.description?.trim());
-    let pills = $derived(buildMetaPills(model.recipe, model.state.displayServings));
+    let pills = $derived(buildMetaPills(model.recipe, model.state.displayServings, model.settings));
     let mainImageUrl = $derived(
         typeof mainImage === 'string' ? mainImage : mainImage ? model.host.getResourcePath(mainImage) : null
     );
@@ -20,7 +20,7 @@
             <p class="cook-hero-desc">{description}</p>
         {/if}
         {#if pills.length}
-            <div class="cook-pills" aria-label="Recipe information">
+            <div class="cook-pills" aria-label="レシピ情報">
                 {#each pills as pill}
                     {#if pill.url && (pill.kind === 'source' || pill.kind === 'author')}
                         <a
@@ -45,7 +45,7 @@
 
     {#if model.settings.showImages && mainImageUrl}
         <figure class="cook-hero-image">
-            <img src={mainImageUrl} alt={`${title} recipe`} />
+            <img src={mainImageUrl} alt={`${title}の完成写真`} />
         </figure>
     {/if}
 </header>

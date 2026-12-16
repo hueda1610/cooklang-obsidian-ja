@@ -1,7 +1,7 @@
 {
   "name": "cooklang-obsidian",
   "version": "0.16.0",
-  "description": "Edit and display Cooklang recipes in Obsidian",
+  "description": "Obsidian で Cooklang のレシピを日本語で編集・表示します。",
   "main": "main.js",
   "type": "module",
   "engines": {

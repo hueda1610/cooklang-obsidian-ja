@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { isRecipeSource } from './recipeSource';
 
 describe('recipe source eligibility', () => {
-    // JSON is a YAML subset; Obsidian supplies the YAML implementation at runtime.
+    // 実行時は Obsidian の YAML 処理を使う。ここでは YAML の部分集合である JSON で検証する。
     const parse = JSON.parse;
 
     it.each(['Dinner.cook', 'Dinner.cook.md'])('recognizes %s without consulting YAML', path => {

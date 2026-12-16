@@ -1,1 +1,1 @@
-// CodeMirror is loaded globally
+// CodeMirror はグローバルに読み込まれる。

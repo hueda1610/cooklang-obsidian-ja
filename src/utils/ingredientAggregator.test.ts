@@ -21,7 +21,7 @@ describe('aggregateIngredients', () => {
         const rows = aggregateIngredients([
             ing({ name: 'all-purpose flour', quantityValue: 5, unit: 'cups' }),
             ing({ name: 'all-purpose flour', quantityValue: 2 / 3, unit: 'cup' }),
-            ing({ name: 'all-purpose flour' }), // no amount
+            ing({ name: 'all-purpose flour' }), // 分量なし
         ]);
         expect(rows).toHaveLength(1);
         expect(rows[0].displayQty).toBe('5.67 cups');
@@ -81,7 +81,7 @@ describe('aggregateIngredients', () => {
             ing({ name: 'butter', quantityValue: 2, unit: 'sticks' }),
         ]);
         expect(rows.map(r => r.name)).toEqual(['butter', 'flour']);
-        // unit display comes from the first occurrence in the group
+        // グループで最初に現れた単位名を使う。
         expect(rows[0].displayQty).toBe('3 sticks');
     });
 
@@ -142,4 +142,19 @@ describe('aggregateIngredients', () => {
         expect(rows[0].displayQty).toBe('1.75');
         expect(rows[0].preparations).toEqual([{ name: 'juice', displayQty: '0.5' }]);
     });
+});
+
+it('同じ計量単位で合算した後、合計と下ごしらえ別の双方を帯分数にする', () => {
+    const rows = aggregateIngredients([
+        ing({ name: '砂糖', quantityValue: 1 / 3, unit: '大さじ', note: '生地' }),
+        ing({ name: '砂糖', quantityValue: 1 / 6, unit: '大さじ', note: '生地' }),
+        ing({ name: '砂糖', quantityValue: 1, unit: '大さじ', note: '仕上げ' }),
+        ing({ name: '砂糖', quantityValue: 0.5, unit: '小さじ' }),
+        ing({ name: '砂糖', quantityText: '適量' }),
+    ]);
+    expect(rows[0].displayQty).toBe('大さじ1と1/2 + 小さじ1/2 + 適量');
+    expect(rows[0].preparations).toEqual([
+        { name: '生地', displayQty: '大さじ1/2' },
+        { name: '仕上げ', displayQty: '大さじ1' },
+    ]);
 });

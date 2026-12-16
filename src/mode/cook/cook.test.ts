@@ -88,3 +88,19 @@ describe('Cooklang syntax highlighting', () => {
         ]);
     });
 });
+
+it('日本語と標準記法が混在しても、原文上で名前と単位を区別する', () => {
+    const doc = '🍳@肉{600g}に@砂糖{小さじ1/2}、@酢{大さじ1と1/2}と@水{5%ml}を加え~{10〜15分}煮て~蒸らし{1時間}。';
+    const ranges = cookHighlightRanges(doc);
+    expect(ranges.map(({ from, to }) => doc.slice(from, to))).toEqual([
+        '@肉', 'g', '@砂糖', '小さじ', '@酢', '大さじ', '@水', 'ml', '~', '分', '~蒸らし', '時間',
+    ]);
+    expect(ranges.filter(({ classes }) => classes === 'cook-token-unit')
+        .map(({ from, to }) => doc.slice(from, to))).toEqual(['g', '小さじ', '大さじ', 'ml', '分', '時間']);
+});
+
+it('コメント・メモ・不明な単位には材料の単位の色を付けない', () => {
+    const doc = '> @小麦粉{1g}\n\\@酢{大さじ1} [- @塩{1g} -] @米{2合}と@湯{約3杯} -- ~{10分}';
+    expect(cookHighlightRanges(doc).filter(({ classes }) => classes === 'cook-token-unit')
+        .map(({ from, to }) => doc.slice(from, to))).toEqual(['合']);
+});

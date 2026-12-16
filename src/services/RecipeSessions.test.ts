@@ -16,7 +16,7 @@ describe('recipe sessions', () => {
         first.checkedIngredients.add('rice');
         first.timers.set('step-1', 60);
         await sessions.preserve(leaf, async () => {
-            sessions.reconcile(new Map()); // Intermediate empty leaf during replacement.
+            sessions.reconcile(new Map()); // 切り替え中に一時的に空になったタブ。
             expect(first.dispose).not.toHaveBeenCalled();
         });
         sessions.reconcile(new Map([[leaf, 'Dinner.cook']]));

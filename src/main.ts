@@ -14,14 +14,15 @@ import {
   stringifyYaml,
 } from 'obsidian';
 import { CookView } from './cookView'
-import { CooklangSettings, CookSettingsTab } from './settings'
+import { CookSettingsTab } from './settings';
+import { loadSettings, type CooklangSettings } from './utils/cooklangSettings';
 import { AlarmCoordinator } from './services/AlarmCoordinator';
 import alarmMp3 from './alarm.mp3';
 import { ObsidianRecipeHost } from './ui/ObsidianRecipeHost';
 import changelog from '../CHANGELOG.md';
 import { ChangelogModal } from './ui/ChangelogModal';
 import { releaseNotesForUpdate } from './utils/releaseNotes';
-import { isRecipeFile, newRecipeContent, recipeFormat, recipeConversionPath, RECIPE_FORMATS, type RecipeFormat } from './utils/recipeFiles';
+import { isRecipeFile, newRecipeContent, recipeFormat, recipeConversionPath, RecipeConversionError, type RecipeFormat } from './utils/recipeFiles';
 import { RecipeViewRouter } from './services/RecipeViewRouter';
 import { convertRecipe, synchronizeRecipeBuffers } from './services/RecipeConversion';
 import { RecipeFormatModal } from './ui/RecipeFormatModal';
@@ -48,15 +49,9 @@ export default class CookPlugin extends Plugin {
   private routeTimeout: number | null = null;
   private routingReady = false;
 
-  saveData(data: CooklangSettings): Promise<void> {
-    const settings = { ...data } as CooklangSettings & { lineWrap?: unknown };
-    delete settings.lineWrap;
-    return super.saveData(settings);
-  }
-
   private routeLeaves = (): void => {
     if (this.disposed || !this.routingReady || this.routeTimeout !== null) return;
-    // Never change a leaf synchronously from a CodeMirror update or a view teardown.
+    // CodeMirror の更新中やビューの破棄中に、同期的にタブを切り替えない。
     this.routeTimeout = window.setTimeout(() => {
       this.routeTimeout = null;
       if (this.disposed) return;
@@ -75,9 +70,7 @@ export default class CookPlugin extends Plugin {
     this.register(() => { this.disposed = true; });
     const storedData = await this.loadData();
     const isFirstInstall = storedData == null;
-    this.settings = Object.assign(new CooklangSettings(), storedData ?? {});
-    delete (this.settings as CooklangSettings & { lineWrap?: unknown }).lineWrap;
-    if (!RECIPE_FORMATS.includes(this.settings.defaultRecipeFormat)) this.settings.defaultRecipeFormat = 'cook';
+    this.settings = loadSettings(storedData);
     this.alarms = new AlarmCoordinator(this.settings.timersRing, alarmMp3);
     this.register(() => this.alarms.dispose());
     this.sessions = new RecipeSessions(() => {
@@ -91,16 +84,15 @@ export default class CookPlugin extends Plugin {
       if (this.routeTimeout !== null) window.clearTimeout(this.routeTimeout);
     });
 
-    // register a custom icon
+    // レシピ用のアイコンを登録する。
     this.addDocumentIcon("cook");
 
-    // register the view and extensions
+    // ビューと拡張子を登録する。
     this.registerView("cook", this.cookViewCreator);
     this.registerExtensions(["cook"], "markdown");
-    this.registerEditorExtension(nativeCookEditor(this.routeLeaves));
+    this.registerEditorExtension(nativeCookEditor(this.routeLeaves, () => this.settings.ingredientUnits));
 
-    // Render ```cook / ```cooklang fenced blocks inside markdown notes as a
-    // compact, read-only recipe (#73).
+    // Markdown ノート内の cook / cooklang コードブロックを読み取り専用で埋め込む（#73）。
     this.recipeHost = new ObsidianRecipeHost(this.app, (leaf, reference) => {
       const file = this.app.vault.getAbstractFileByPath(reference.targetPath);
       if (file instanceof TFile) void this.openAsRecipe(leaf, file, reference.scaleRequest);
@@ -152,22 +144,25 @@ export default class CookPlugin extends Plugin {
       (path, leaf) => {
         const file = this.app.vault.getAbstractFileByPath(path);
         if (!(file instanceof TFile)) return false;
-        if (isRecipeFile(path)) return true;
         if (leaf.view instanceof MarkdownView && leaf.view.file === file) {
-          return isRecipeSource(path, leaf.view.editor.getValue(), parseYaml);
+          // file-open の直後はファイル名だけが確定し、本文が未読のことがある。
+          // 空文字列は読み込み済みなので、空の .cook でも既定表示を適用する。
+          if (leaf.view.data == null) return undefined;
+          return isRecipeFile(path) || isRecipeSource(path, leaf.view.editor.getValue(), parseYaml);
         }
+        if (isRecipeFile(path)) return true;
         const cache = this.app.metadataCache.getFileCache(file);
         return cache ? isRecipeFile(path, cache.frontmatter) : undefined;
       },
       async (leaf, type, path, isCurrent) => {
         if (leaf.view instanceof TextFileView) await leaf.view.save();
-        // Saving may yield while the user navigates to another note.
+        // 保存を待つ間に別のノートへ移動している場合がある。
         if (!isCurrent()) return;
         await this.sessions.preserve(leaf, () => leaf.setViewState({ type,
           state: { file: path, mode: type === 'cook' ? 'preview' : 'source', source: true, sync: true } }));
         this.routeLeaves();
       },
-      error => this.reportError('Could not open recipe', error),
+      error => this.reportError('レシピを開けませんでした。', error),
       () => this.settings.defaultView,
     );
     this.register(() => this.router.dispose());
@@ -185,7 +180,7 @@ export default class CookPlugin extends Plugin {
     this.registerEvent(this.app.vault.on('delete', file => this.sessions.delete(file.path)));
     this.app.workspace.onLayoutReady(() => {
       if (this.disposed) return;
-      // Default view applies to new navigation, not restored native source tabs.
+      // 既定の表示モードは新たに開くときだけ適用し、復元した編集タブを維持する。
       this.app.workspace.iterateAllLeaves(leaf => {
         const state = leaf.getViewState();
         if (state.type === 'markdown' && state.state?.mode === 'source' && typeof state.state.file === 'string') {
@@ -198,27 +193,25 @@ export default class CookPlugin extends Plugin {
 
     this.addSettingTab(new CookSettingsTab(this.app, this));
 
-    // Register file explorer context menu
+    // ファイルエクスプローラーのメニューを登録する。
     this.registerEvent(
       this.app.workspace.on('file-menu', (menu: Menu, file: TAbstractFile) => {
         if (file instanceof TFolder) {
-          // Add "New recipe" option for folders
+          // フォルダーに新規レシピの作成項目を加える。
           menu.addItem((item) => {
             item
-              .setTitle('New recipe')
+              .setTitle('新規レシピを作成')
               .setIcon('document-cook')
               .setSection('action-primary')
               .onClick(async () => {
-                const folderPath = file.path;
-                const newFile = await this.cookFileCreator(folderPath);
-                this.app.workspace.getLeaf().openFile(newFile);
+                await this.createRecipe(false, file.path);
               });
           });
         }
 
         if (file instanceof TFile && (file.extension === 'md' || file.extension === 'cook')) {
           menu.addItem(item => item
-            .setTitle('Open as Recipe')
+            .setTitle('レシピとして開く')
             .setIcon('document-cook')
             .onClick(() => this.openAsRecipe(this.app.workspace.getLeaf(), file)));
         }
@@ -229,7 +222,7 @@ export default class CookPlugin extends Plugin {
       const file = view.file;
       if (file && (file.extension === 'md' || file.extension === 'cook')) {
         menu.addItem(item => item
-          .setTitle('Open as Recipe')
+          .setTitle('レシピとして開く')
           .setIcon('document-cook')
           .onClick(() => {
             const leaf = view instanceof MarkdownView ? view.leaf : this.app.workspace.activeLeaf;
@@ -238,33 +231,23 @@ export default class CookPlugin extends Plugin {
       }
     }));
 
-    // commands:
-    // - Create new recipe
-    // - Create recipe in new pane
-    // - Convert markdown file to `.cook`
-    // - Toggle preview recipe
+    // レシピの作成、変換、書き出し、表示切り替えのコマンドを登録する。
 
     this.addCommand({
       id: "create-cook",
-      name: "Create new recipe",
-      callback: async () => {
-        const newFile = await this.cookFileCreator();
-        this.app.workspace.getLeaf().openFile(newFile);
-      }
+      name: "新規レシピを作成",
+      callback: () => this.createRecipe(false)
     })
 
     this.addCommand({
       id: "create-cook-new-pane",
-      name: "Create recipe in new pane",
-      callback: async () => {
-        const newFile = await this.cookFileCreator();
-        await this.app.workspace.getLeaf(true).openFile(newFile);
-      }
+      name: "新しいペインにレシピを作成",
+      callback: () => this.createRecipe(true)
     })
 
     this.addCommand({
       id: 'convert-recipe-extension',
-      name: 'Convert recipe file format',
+      name: 'レシピのファイル形式を変換',
       checkCallback: checking => {
         const file = this.app.workspace.getActiveFile();
         const leaf = this.app.workspace.activeLeaf;
@@ -282,8 +265,8 @@ export default class CookPlugin extends Plugin {
     });
 
     for (const [id, name, run] of [
-      ['export-recipe-pdf', 'Export recipe to PDF', (view: CookView) => view.exportPdf()],
-      ['edit-as-markdown', 'Edit recipe source', (view: CookView) => this.editAsMarkdown(view.leaf)],
+      ['export-recipe-pdf', 'レシピをPDFに書き出す', (view: CookView) => view.exportPdf()],
+      ['edit-as-markdown', 'レシピのソースを編集', (view: CookView) => this.editAsMarkdown(view.leaf)],
     ] as const) this.addCommand({
       id, name,
       checkCallback: checking => {
@@ -296,7 +279,7 @@ export default class CookPlugin extends Plugin {
 
     this.addCommand({
       id: "toggle-preview-recipe",
-      name: "Toggle preview recipe",
+      name: "レシピのプレビューを切り替える",
       checkCallback: checking => {
         const leaf = this.app.workspace.activeLeaf;
         if (!leaf) return false;
@@ -314,14 +297,14 @@ export default class CookPlugin extends Plugin {
 
     this.addCommand({
       id: "open-as-recipe",
-      name: "Open current file as recipe",
+      name: "現在のファイルをレシピとして開く",
       checkCallback: (checking: boolean) => {
         const file = this.app.workspace.getActiveFile();
         const leaf = this.app.workspace.activeLeaf;
         
         if (!file || !leaf || (file.extension !== 'md' && file.extension !== 'cook')) return false;
         
-        // Only show if currently in markdown view
+        // Markdown ビューの場合だけ表示する。
         if (checking) return leaf.view.getViewType() === 'markdown';
         
         void this.openAsRecipe(leaf, file);
@@ -334,7 +317,7 @@ export default class CookPlugin extends Plugin {
 
   private reportError(message: string, error: unknown): void {
     console.error(message, error);
-    new Notice(`${message}: ${error instanceof Error ? error.message : String(error)}`);
+    new Notice(error instanceof RecipeConversionError ? message + error.message : message);
   }
 
   private async openAsRecipe(leaf: WorkspaceLeaf, file: TFile, referenceScale: RecipeReferenceScaleRequest | null = null): Promise<void> {
@@ -347,7 +330,7 @@ export default class CookPlugin extends Plugin {
       await this.sessions.preserve(leaf, () => leaf.setViewState({ type: 'cook',
         state: { file: file.path, mode: 'preview', referenceScale, sync: view instanceof TextFileView && view.file === file } }));
     } catch (error) {
-      this.reportError('Could not open recipe', error);
+      this.reportError('レシピを開けませんでした。', error);
     } finally {
       this.routeLeaves();
     }
@@ -365,7 +348,7 @@ export default class CookPlugin extends Plugin {
         state: { file: file.path, mode: 'source', source: true, sync: true } }));
     } catch (error) {
       this.router.openAsRecipe(leaf);
-      this.reportError('Could not edit recipe source', error);
+      this.reportError('レシピのソースを編集できませんでした。', error);
     } finally {
       this.routeLeaves();
     }
@@ -376,7 +359,7 @@ export default class CookPlugin extends Plugin {
     const originalPath = file.path;
     this.conversions.add(file);
     this.router.suspend(originalPath);
-    // Both names are suspended because rename events fire before renameFile resolves.
+    // renameFile の完了前に名前変更イベントが発生するため、変更前後の両方のパスを一時停止する。
     const destination = recipeConversionPath(originalPath, target);
     this.router.suspend(destination);
     const openViews = (): TextFileView[] => {
@@ -393,14 +376,14 @@ export default class CookPlugin extends Plugin {
         save: async () => {
           const views = openViews();
           const contents = new Set(views.map(view => view.getViewData()));
-          if (contents.size > 1) throw new Error('Open editors disagree. Save your edits before converting.');
+          if (contents.size > 1) throw new RecipeConversionError('開いているエディタの内容が一致しません。変更を保存してから変換してください。');
           for (const view of views) await view.save();
         },
         read: () => this.app.vault.read(file),
         process: async update => {
           await this.app.vault.process(file, current => {
             if (openViews().some(view => view.getViewData() !== current)) {
-              throw new Error('An open editor changed during conversion. Please save it and try again.');
+              throw new RecipeConversionError('変換中にエディタの内容が変わりました。変更を保存してからやり直してください。');
             }
             return update(current);
           });
@@ -410,17 +393,16 @@ export default class CookPlugin extends Plugin {
           replace: content => view.setViewData(content, false),
         })), previous, next),
         rename: path => this.app.fileManager.renameFile(file, path),
-        // An empty append with a newer mtime sends Obsidian a real modify event
-        // without rewriting content or overwriting concurrent editor changes.
+        // 空文字の追記で更新日時だけ進め、他の編集を上書きせずに Obsidian に変更を通知する。
         refreshMetadata: () => this.app.vault.append(file, '', {
           mtime: Math.max(Date.now(), file.stat.mtime + 1),
         }),
       }, target, { parse: parseYaml, stringify: stringifyYaml });
       const currentPath = leaf.getViewState().state?.file;
       if (currentPath === originalPath || currentPath === file.path) await this.openAsRecipe(leaf, file);
-      new Notice(`Recipe converted to ${file.path}`);
+      new Notice(`レシピを「${file.path}」に変換しました。`);
     } catch (error) {
-      this.reportError(`Conversion failed; recipe is at ${file.path}`, error);
+      this.reportError(`変換できませんでした。レシピは「${file.path}」にあります。`, error);
     } finally {
       this.conversions.delete(file);
       this.router.resume(originalPath);
@@ -439,7 +421,7 @@ export default class CookPlugin extends Plugin {
     try {
       await this.saveData(this.settings);
     } catch (error) {
-      console.error('Could not save the Cooklang release-notes version.', error);
+      console.error('Cooklang の更新履歴を確認したバージョンを保存できませんでした。', error);
     }
 
     const notes = releaseNotesForUpdate(
@@ -460,11 +442,20 @@ export default class CookPlugin extends Plugin {
     });
   }
 
+  private async createRecipe(newPane: boolean, folderPath?: string): Promise<void> {
+    try {
+      const file = await this.cookFileCreator(folderPath);
+      await this.app.workspace.getLeaf(newPane).openFile(file);
+    } catch (error) {
+      this.reportError('新しいレシピの作成または表示に失敗しました。', error);
+    }
+  }
+
   cookFileCreator = async (folderPath?: string) => {
-    // Default to root folder
+    // 既定の作成先は保管庫の直下。
     let newFileFolderPath = '';
 
-    // Use provided folder path, or try to get the current file's parent folder
+    // フォルダーの指定がなければ、現在のファイルと同じフォルダーに作成する。
     if (folderPath) {
       newFileFolderPath = folderPath;
     } else {
@@ -474,22 +465,22 @@ export default class CookPlugin extends Plugin {
       }
     }
 
-    // Ensure path ends with a slash
+    // 保管庫の直下を除き、フォルダーの末尾にスラッシュを付ける。
     if (newFileFolderPath === '/') newFileFolderPath = '';
     if (newFileFolderPath && !newFileFolderPath.endsWith('/')) newFileFolderPath += '/';
 
     const originalPath = newFileFolderPath;
     const format = this.settings.defaultRecipeFormat;
-    newFileFolderPath = `${newFileFolderPath}Untitled.${format}`;
+    newFileFolderPath = `${newFileFolderPath}無題.${format}`;
     let i = 0;
     while(this.app.vault.getAbstractFileByPath(newFileFolderPath)) {
-      newFileFolderPath = `${originalPath}Untitled ${++i}.${format}`;
+      newFileFolderPath = `${originalPath}無題 ${++i}.${format}`;
     }
-    const newFile = await this.app.vault.create(newFileFolderPath, newRecipeContent(format));
+    const newFile = await this.app.vault.create(newFileFolderPath, newRecipeContent(format, this.settings.recipeTemplate));
     return newFile;
   }
 
-  // function to create the view
+  // プレビュー用のビューを作成する。
   cookViewCreator = (leaf: WorkspaceLeaf) => {
     return new CookView(leaf, this.settings, path => this.sessions.acquire(leaf, path),
       this.editAsMarkdown, this.recipeHost);
@@ -497,6 +488,7 @@ export default class CookPlugin extends Plugin {
 
   reloadCookViews() {
     this.alarms.setEnabled(this.settings.timersRing);
+    for (const child of this.renderChildren) void child.refresh();
     this.app.workspace.getLeavesOfType('cook').forEach(leaf => {
       if(leaf.view instanceof CookView) {
         leaf.view.updateSettings(this.settings);
@@ -504,7 +496,7 @@ export default class CookPlugin extends Plugin {
     });
   }
 
-  // this function provides the icon for the document
+  // レシピファイルのアイコンを登録する。
   addDocumentIcon = (extension: string) => {
     addIcon(`document-${extension}`, `
     <svg viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">

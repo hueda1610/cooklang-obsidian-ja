@@ -9,7 +9,7 @@ export interface RecipeEmbedHost {
     publish(state: EmbedRenderState): void;
 }
 
-/** A removed embed or an older async parse must never replace a newer render. */
+/** 削除済みの埋め込みや古い解析結果で最新の表示を上書きしない。 */
 export class RecipeEmbedSession {
     private revision = 0;
     private disposed = false;
@@ -24,17 +24,17 @@ export class RecipeEmbedSession {
         };
         publish({ status: 'loading' });
         let source = '';
-        let message = 'Could not read this recipe.';
+        let message = 'レシピを読み込めませんでした。';
         try {
             source = await this.host.read();
             if (!source.trim()) {
                 publish({ status: 'empty' });
                 return;
             }
-            message = 'Cooklang parser failed to load.';
+            message = 'Cooklang パーサーを読み込めませんでした。';
             await this.host.initialize();
             if (this.disposed || this.revision !== revision) return;
-            message = 'Could not parse this recipe.';
+            message = 'レシピを解析できませんでした。';
             const recipe = this.host.parse(source);
             publish({ status: 'ready', model: this.host.model(recipe) });
         } catch {

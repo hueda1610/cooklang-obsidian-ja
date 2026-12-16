@@ -4,7 +4,7 @@ import { RECIPE_FORMATS, type RecipeFormat } from '../utils/recipeFiles';
 export class RecipeFormatModal extends SuggestModal<RecipeFormat> {
     constructor(app: App, private current: RecipeFormat, private choose: (format: RecipeFormat) => void) {
         super(app);
-        this.setPlaceholder('Convert recipe to…');
+        this.setPlaceholder('レシピの変換先を選択');
     }
 
     getSuggestions(query: string): RecipeFormat[] {
@@ -12,7 +12,7 @@ export class RecipeFormatModal extends SuggestModal<RecipeFormat> {
     }
 
     renderSuggestion(format: RecipeFormat, el: HTMLElement): void {
-        el.setText(format === 'md' ? '.md — Markdown with recipe: true' : `.${format}`);
+        el.setText(format === 'md' ? '.md（recipe: true 付きの Markdown）' : `.${format}`);
     }
 
     onChooseSuggestion(format: RecipeFormat): void { this.choose(format); }

@@ -9,6 +9,16 @@ afterEach(() => {
 });
 
 describe('TimerNotice', () => {
+    it('名前が空ならかぎ括弧を付けず、通知と閉じるボタンを日本語で表示する', () => {
+        const onDismiss = vi.fn();
+        new TimerNotice('', onDismiss);
+        expect(document.body.textContent).toBe('タイマーが終了しました。閉じる');
+        const button = document.querySelector('button')!;
+        expect(button.getAttribute('aria-label')).toBe('タイマーの通知を閉じる');
+        button.click();
+        expect(onDismiss).toHaveBeenCalledOnce();
+    });
+
     it('uses an indefinite duration and renders recipe labels as text', () => {
         const notice = new TimerNotice('<img src=x onerror=alert(1)>', vi.fn());
         expect(notice).toHaveProperty('duration', 0);

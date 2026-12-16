@@ -9,9 +9,9 @@
 </script>
 
 {#if $renderState.status === 'loading'}
-    <div class="cook-embed-loading" role="status">Loading recipe…</div>
+    <div class="cook-embed-loading" role="status">レシピを読み込み中…</div>
 {:else if $renderState.status === 'empty'}
-    <div class="cook-embed-empty">{wholeNote ? 'Empty recipe.' : 'Empty recipe block.'}</div>
+    <div class="cook-embed-empty">{wholeNote ? 'レシピが空です。' : 'レシピのコードブロックが空です。'}</div>
 {:else if $renderState.status === 'error'}
     <div class="cook-embed-error" role="alert">
         <div class="cook-embed-error-msg">{$renderState.message}</div>

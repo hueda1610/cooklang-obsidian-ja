@@ -6,7 +6,7 @@ export class Notice {
         this.noticeEl.className = 'notice';
         this.noticeEl.append(message);
         document.body.append(this.noticeEl);
-        // Obsidian's native click (and mobile swipe) calls the public hide method.
+        // Obsidian はクリック時とモバイルでのスワイプ時に公開メソッド hide を呼び出す。
         this.noticeEl.addEventListener('click', () => this.hide());
     }
 

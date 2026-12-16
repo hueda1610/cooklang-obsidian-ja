@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { getAdditionalMetadata } from '../../utils/metadataEntries';
+    import { getAdditionalMetadata, metadataLabel } from '../../utils/metadataEntries';
     import { getSafeExternalUrl } from '../../utils/urlValidators';
     import type { RecipeRenderModel } from '../types';
 
@@ -9,12 +9,12 @@
 
 {#if entries.length}
     <details class="cook-more">
-        <summary class="cook-more-summary">{model.settings.metadataLabel || 'More details'}</summary>
+        <summary class="cook-more-summary">{model.settings.metadataLabel || '詳細'}</summary>
         <ul class="cook-more-list">
             {#each entries as entry}
                 {@const url = getSafeExternalUrl(entry.value)}
                 <li>
-                    <span class="cook-more-key">{entry.key}</span>
+                    <span class="cook-more-key">{metadataLabel(entry.key)}</span>
                     {#if url}
                         <a href={url} target="_blank" rel="noopener noreferrer">{entry.value}</a>
                     {:else}

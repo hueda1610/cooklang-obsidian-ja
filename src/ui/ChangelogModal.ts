@@ -14,7 +14,7 @@ export class ChangelogModal extends Modal {
 
     async onOpen(): Promise<void> {
         this.contentEl.empty();
-        this.titleEl.setText(`What's new in ${this.pluginName} ${this.version}`);
+        this.titleEl.setText(`${this.pluginName} ${this.version} の変更点`);
         this.modalEl.addClass('cook-changelog-modal');
 
         const notesEl = this.contentEl.createDiv({ cls: 'cook-changelog markdown-rendered' });

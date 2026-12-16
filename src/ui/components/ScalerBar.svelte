@@ -18,13 +18,13 @@
     }
 </script>
 
-<nav class="cook-bar" aria-label="Recipe sections and servings">
+<nav class="cook-bar" aria-label="レシピ内の移動と人数の変更">
     <div class="cook-bar-nav">
         <a class="cook-bar-link" href="#cook-ingredients" onclick={(event) => scrollTo(event, '#cook-ingredients')}>
-            {model.settings.ingredientLabel || 'Ingredients'}
+            {model.settings.ingredientLabel || '材料'}
         </a>
         <a class="cook-bar-link" href="#cook-steps" onclick={(event) => scrollTo(event, '#cook-steps')}>
-            {model.settings.methodLabel || 'Steps'}
+            {model.settings.methodLabel || '作り方'}
         </a>
     </div>
 
@@ -33,17 +33,17 @@
             <button
                 type="button"
                 class="cook-stepper-btn"
-                aria-label="Fewer servings"
+                aria-label="人数を減らす"
                 disabled={model.state.displayServings <= 1}
                 onclick={() => model.callbacks.onScaleChange(clampServings(model.state.displayServings! - 1))}
             >−</button>
             <span class="cook-stepper-val" aria-live="polite">
-                <b>{model.state.displayServings}</b> {model.settings.servingsLabel || 'servings'}
+                <b>{model.state.displayServings}</b>{model.settings.servingsLabel || '人分'}
             </span>
             <button
                 type="button"
                 class="cook-stepper-btn"
-                aria-label="More servings"
+                aria-label="人数を増やす"
                 disabled={model.state.displayServings >= 1000}
                 onclick={() => model.callbacks.onScaleChange(clampServings(model.state.displayServings! + 1))}
             >+</button>

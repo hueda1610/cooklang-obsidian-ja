@@ -11,7 +11,7 @@ export interface RecipeSession {
     dispose(): void;
 }
 
-/** Owns resources across view replacement, but never across file navigation. */
+/** ビューの切り替え中はリソースを保持し、別ファイルへ移動したら破棄する。 */
 export class RecipeSessions<L extends object, S extends { dispose(): void }> {
     private entries = new Map<L, { path: string; session: S }>();
     private held = new Map<L, number>();

@@ -17,6 +17,14 @@ describe('parseServingsValue', () => {
     });
     it('defaults omitted servings to one', () => {
         expect(parseServingsValue(undefined)).toBe(1);
+        expect(parseServingsValue(null)).toBe(1);
+    });
+    it('人数の範囲や分数の先頭だけを人数にしない', () => {
+        expect(parseServingsValue('4人分')).toBe(4);
+        expect(parseServingsValue('2〜4人分')).toBeNull();
+        expect(parseServingsValue('2 - 4 servings')).toBeNull();
+        expect(parseServingsValue('1/2人分')).toBeNull();
+        expect(parseServingsValue(-1)).toBeNull();
     });
     it('rejects numbers that are not at the start', () => {
         expect(parseServingsValue('serves 6')).toBeNull();
@@ -65,9 +73,7 @@ describe('clampServings', () => {
 
 describe('deriveServingsState', () => {
     it('displays base * scale, not base * scale^2', () => {
-        // Regression for #83: base servings must be the UNSCALED count.
-        // Scaling 1 serving by 4 must display 4 servings (with ingredients x4),
-        // never 2 (which is what squaring the scale produced).
+        // #83 の回帰防止。倍率適用前の人数を基準にする。
         expect(deriveServingsState(1, 4)).toEqual({ baseServings: 1, displayServings: 4 });
         expect(deriveServingsState(1, 1)).toEqual({ baseServings: 1, displayServings: 1 });
         expect(deriveServingsState(2, 3)).toEqual({ baseServings: 2, displayServings: 6 });
@@ -83,12 +89,15 @@ describe('deriveServingsState', () => {
     });
 
     it('every integer serving target round-trips through computeScale', () => {
-        // The +/- stepper computes a new scale from an integer target; rendering
-        // that scale must display exactly that target (so no target is skipped).
+        // 増減ボタンで指定した人数が飛ばされずに表示されることを確かめる。
         const base = 1;
         for (let target = 1; target <= 12; target++) {
             const scale = computeScale(target, base);
             expect(deriveServingsState(base, scale).displayServings).toBe(target);
         }
     });
+});
+
+it('複数の出来上がり量から参照と同じ単位を選ぶ', () => {
+    expect(computeReferenceScale({ quantity: 175, unit: 'g' }, 2, ['500%ml', '350%g'])).toBe(0.5);
 });

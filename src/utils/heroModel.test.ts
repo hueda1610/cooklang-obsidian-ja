@@ -3,15 +3,22 @@ import { buildMetaPills, formatDuration } from './heroModel';
 
 describe('formatDuration', () => {
     it('formats minutes', () => {
-        expect(formatDuration(45)).toBe('45 min');
+        expect(formatDuration(45)).toBe('45分');
     });
     it('formats hours and minutes', () => {
-        expect(formatDuration(90)).toBe('1 h 30 min');
-        expect(formatDuration(120)).toBe('2 h');
+        expect(formatDuration(90)).toBe('1時間30分');
+        expect(formatDuration(120)).toBe('2時間');
     });
 });
 
 describe('buildMetaPills', () => {
+    it('日本語の所要時間を扱い、合計時間と人数の設定を見出しに反映する', () => {
+        const recipe = { rawMetadata: new Map([['time', '1時間30分']]) } as Parameters<typeof buildMetaPills>[0];
+        expect(buildMetaPills(recipe, null)).toMatchObject([{ text: '1時間30分' }]);
+        expect(buildMetaPills(recipe, 2, { showTotalTime: false, servingsLabel: '食' }))
+            .toMatchObject([{ text: '2食' }]);
+    });
+
     it('builds time, servings, difficulty, source, and tag pills', () => {
         const recipe = {
             time: 45,
@@ -30,14 +37,14 @@ describe('buildMetaPills', () => {
         expect(kinds).toContain('difficulty');
         expect(kinds).toContain('source');
         expect(kinds.filter(k => k === 'tag').length).toBe(2);
-        // displayServings overrides base servings in the text
-        expect(pills.find(p => p.kind === 'servings')!.text).toContain('8');
+        // 倍率を反映した人数が優先される。
+        expect(pills.find(p => p.kind === 'servings')!.text).toBe('8人分');
     });
 
     it('handles prep/cook time objects', () => {
         const recipe = { time: { prep_time: 10, cook_time: 20 }, tags: new Set() } as any;
         const pills = buildMetaPills(recipe, null);
-        expect(pills.find(p => p.kind === 'time')!.text).toBe('30 min');
+        expect(pills.find(p => p.kind === 'time')!.text).toBe('30分');
     });
 
     it('builds an author pill with its url', () => {

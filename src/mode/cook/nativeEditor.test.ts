@@ -38,8 +38,7 @@ describe('native editor decorations', () => {
         const source = '---\n{"recipe":true,"tags":["recipe"]}\n---\nUse #baking sheet{} and #pot.';
         const start = source.indexOf('#baking');
         const pot = source.indexOf('#pot');
-        // Model Obsidian's split hashtag marks, including a low-precedence
-        // decoration from a tag plugin that would otherwise wrap our marks.
+        // Obsidian の分割されたタグと、それを囲む優先度の低い別プラグインの装飾を再現する。
         const tags = Decoration.set([
             Decoration.mark({ class: 'cm-hashtag cm-hashtag-begin' }).range(start, start + 1),
             Decoration.mark({ class: 'cm-hashtag cm-hashtag-end cm-tag-baking',
@@ -63,7 +62,7 @@ describe('native editor decorations', () => {
             expect(css.borderRadius).toBe('0px');
         }
         expect(view.state.facet(language)).toBe(hostLanguage);
-        // Removing recipe eligibility restores normal Markdown tag styling.
+        // レシピの判定から外れたら Markdown のタグ装飾に戻す。
         view.dispatch({ changes: { from: source.indexOf('true'), to: source.indexOf('true') + 4, insert: 'false' } });
         expect(view.dom.querySelector('.cook-source-cookware') === null).toBe(path.endsWith('.md'));
     });

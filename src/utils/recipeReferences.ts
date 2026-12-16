@@ -1,22 +1,6 @@
-/**
- * Pure resolution of Cooklang recipe references to a vault path.
- *
- * A reference like `@./Components/Beans` parses to
- * { name: "Beans", components: [".", "Components"] }. The components are a path
- * relative to the root of the recipe collection. In Obsidian, the vault root
- * is the recipe collection root. This resolves that to concrete vault paths,
- * with `.cook` remaining the primary target, followed by a marked `.md` recipe
- * and finally a `.cook.md` recipe.
- */
+/** Cooklang のレシピ集の起点は保管庫のルート。参照名とパス要素からファイルを探す。 */
 
-/**
- * Resolve a reference to a `.cook` vault path from the recipe collection root.
- *
- * @param recipesRoot - Vault path of the recipe collection root ('' = vault root)
- * @param components - Reference path components (e.g. [".", "Components"])
- * @param name - Referenced recipe name (e.g. "Beans")
- * @returns Normalised vault path like "Breakfast/Components/Beans.cook"
- */
+/** 例として @./Components/Beans は保管庫直下の Components/Beans.cook を指す。 */
 export function resolveReferencePath(
     recipesRoot: string,
     components: string[],
@@ -25,12 +9,7 @@ export function resolveReferencePath(
     return resolveReferenceBasePath(recipesRoot, components, name) + '.cook';
 }
 
-/**
- * Resolve the ordered vault-path candidates for a recipe reference. `.cook`
- * remains first to preserve the Cooklang convention; callers may use the
- * ordinary `.md` path only when it is known to be a Cooklang recipe in Obsidian.
- * The compound suffix is recognized without a property.
- */
+/** 検索順は .cook、真偽値の recipe: true が付いた .md、識別子不要の .cook.md。 */
 export function resolveReferenceCandidatePaths(
     recipesRoot: string,
     components: string[],

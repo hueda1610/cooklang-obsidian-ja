@@ -1,15 +1,9 @@
 /**
- * Pure by-name ingredient aggregation (CookCLI shopping-list style).
- *
- * The parser's group_ingredients only merges *references* into their definition;
- * it leaves separate same-name definitions apart (e.g. `@flour{5%cups}` written
- * twice = two entries). This merges rows by display name and sums quantities
- * that share a compatible Math.js unit. The total is rendered with Math.js's
- * best-fitting unit ("150 g + 1.35 kg" becomes "1.5 kg"). Unrecognized or
- * incompatible units are shown side by side; ranges / textual amounts are
- * listed as-is.
+ * WASM の参照集約とは別に、同名の材料を表示名ごとに初出順でまとめる。
+ * Math.js が換算できる単位は合算し、未知の単位は同じ表記ごとに計算する。
+ * 範囲と文字列は数値の合計と並べて表示する。
  */
-
+import { formatJapaneseMeasure } from './quantityValue';
 import {
     addDependencies,
     create,
@@ -19,34 +13,34 @@ import {
 } from 'mathjs';
 
 export interface RecipeRefTarget {
-    /** Display name of the referenced recipe (e.g. "Beans"). */
+    /** 参照先のレシピの表示名。 */
     name: string;
-    /** Path components from the reference, e.g. [".", "Components"]. */
+    /** 参照パスの構成要素。 */
     components: string[];
-    /** Numeric reference request (`{2}`, `{4%servings}`, `{150%ml}`). */
+    /** 参照時に指定された数量。 */
     quantity: number | null;
-    /** Unit for servings/yield scaling; null means a direct multiplier. */
+    /** 人数・出来上がり量の単位。単位なしは倍率を表す。 */
     unit: string | null;
 }
 
 export interface AggInput {
     name: string;
-    /** Numeric quantity when the amount is a plain number; null otherwise. */
+    /** 合算可能な分量。 */
     quantityValue: number | null;
-    /** Unit string for a numeric quantity, or null. */
+    /** 数値に付く単位。 */
     unit: string | null;
-    /** Pre-formatted text for non-summable amounts (ranges/text), else null. */
+    /** 範囲や文字列など、合算しない分量の表記。 */
     quantityText: string | null;
     note: string | null;
-    /** Present when this ingredient is a recipe reference. */
+    /** 他のレシピへの参照があれば格納する。 */
     reference: RecipeRefTarget | null;
 }
 
 export interface IngredientRow {
     name: string;
-    /** Combined quantity text, or null when there's no amount. */
+    /** 合計の表示。分量がなければ null。 */
     displayQty: string | null;
-    /** Preparation-specific quantities, in first-seen order. */
+    /** 下ごしらえ別の分量を初出順に保持する。 */
     preparations: IngredientPreparationRow[];
     reference: RecipeRefTarget | null;
 }
@@ -56,7 +50,7 @@ export interface IngredientPreparationRow {
     displayQty: string | null;
 }
 
-/** Round to 2 decimals and drop trailing zeros: 5.6667 -> "5.67", 16.5 -> "16.5". */
+/** 小数第2位まで丸め、末尾の余分なゼロを取り除く。 */
 export function formatQuantity(n: number): string {
     return String(Math.round(n * 100) / 100);
 }
@@ -79,7 +73,7 @@ const MATHJS_UNIT_ALIASES: Record<string, string> = {
     'fl. oz.': 'floz',
 };
 
-/** Normalizes plural labels so "cup" and "cups" share a bucket. */
+/** 英語の単位の単数形と複数形をまとめる。 */
 function normalizeUnit(unit: string | null): string {
     return (unit ?? '').trim().toLowerCase().replace(/s$/, '');
 }
@@ -130,11 +124,12 @@ function addQuantity(accumulator: QuantityAccumulator, item: AggInput): void {
 }
 
 function displayQuantity(accumulator: QuantityAccumulator): string | null {
-    const parts = accumulator.quantities.map(bucket => bucket.type === 'unit'
-        ? bucket.total.toBest().format({ precision: 3 })
-        : bucket.unitDisplay
-            ? `${formatQuantity(bucket.sum)} ${bucket.unitDisplay}`
-            : formatQuantity(bucket.sum));
+    const parts = accumulator.quantities.map(bucket => {
+        if (bucket.type === 'unit') return bucket.total.toBest().format({ precision: 3 });
+        const { sum, unitDisplay } = bucket;
+        return formatJapaneseMeasure(sum, unitDisplay)
+            ?? (unitDisplay ? `${formatQuantity(sum)} ${unitDisplay}` : formatQuantity(sum));
+    });
     parts.push(...accumulator.textParts);
     return parts.length ? parts.join(' + ') : null;
 }

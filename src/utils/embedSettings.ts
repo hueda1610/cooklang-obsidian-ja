@@ -1,14 +1,4 @@
-/**
- * Returns a clone of the user's settings with the flags that don't make sense
- * for an embedded `cook` block forced off, leaving everything else inherited.
- *
- * Embedded blocks render compact and read-only: no two-column layout, no live
- * timers, no tap-to-track step state, and no per-step image lookup. The input
- * is spread (not mutated) so the shared plugin settings object is untouched.
- *
- * Type-only import of CooklangSettings keeps this node-testable (no `obsidian`
- * runtime dependency), matching the duck-typed pattern in quantityValue.ts.
- */
+/** 埋め込みは1列の閲覧専用表示。元の設定を変更せず、操作用タイマー、手順追跡、画像を無効にする。 */
 import type { CooklangSettings } from '../settings';
 
 export function embedSettings(base: CooklangSettings): CooklangSettings {

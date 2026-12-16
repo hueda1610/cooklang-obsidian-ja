@@ -1,45 +1,18 @@
-/**
- * Image detection and handling utilities for recipe files
- */
+/** レシピと同じフォルダーにある画像を探す。 */
 
 import { TFile } from 'obsidian';
 import { recipeImageBasenames } from './recipeFiles';
 import { getRecipeMainImage } from './recipeImages';
 
-/**
- * Supported image extensions following Cooklang conventions
- * https://cooklang.org/docs/spec/#adding-pictures
- */
+/** Cooklang の画像規約に沿った拡張子。https://cooklang.org/docs/spec/#adding-pictures */
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
 
-/**
- * Checks if a file extension is a supported image format
- * @param extension - File extension (without dot)
- * @returns true if the extension is a supported image format
- *
- * @example
- * isImageExtension('jpg') // true
- * isImageExtension('png') // true
- * isImageExtension('txt') // false
- */
+/** ドットを除いた拡張子を大文字・小文字を区別せずに調べる。 */
 export function isImageExtension(extension: string): boolean {
     return IMAGE_EXTENSIONS.includes(extension.toLowerCase());
 }
 
-/**
- * Finds recipe-related image files following Cooklang conventions
- * - Main image: same basename as recipe file (e.g., recipe.jpg for recipe.cook)
- * - Step images: basename with a one-based suffix (e.g., recipe.1.jpg)
- *
- * @param recipeFile - The recipe TFile
- * @returns Object containing main image if found, and array of all related images
- *
- * @example
- * const { mainImage, allImages } = findRecipeImages(recipeFile);
- * if (mainImage) {
- *   // Display main image
- * }
- */
+/** 完成写真（例 curry.jpg）と、1から始まる手順画像（例 curry.1.jpg）を探す。 */
 export function findRecipeImages(recipeFile: TFile | null): {
     mainImage: TFile | null;
     allImages: TFile[];
@@ -49,17 +22,17 @@ export function findRecipeImages(recipeFile: TFile | null): {
     }
 
     const basenames = recipeImageBasenames(recipeFile.path);
-    // Get all files in the same directory
+    // 同じフォルダーで画像名の候補と一致するファイルを探す。
     const otherFiles = recipeFile.parent.children.filter(
         f => f instanceof TFile &&
             basenames.some(name => f.basename === name || f.basename.startsWith(name + '.')) &&
             f.name !== recipeFile.name
     ) as TFile[];
 
-    // Filter for image files
+    // 対応する画像形式に絞り込む。
     const imageFiles = otherFiles.filter(f => isImageExtension(f.extension));
 
-    // Find main image (exact basename match)
+    // 拡張子を除く名前が完全一致する画像を完成写真にする。
     const mainImage = getRecipeMainImage(recipeFile.path, imageFiles);
 
     return {

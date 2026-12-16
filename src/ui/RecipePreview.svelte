@@ -19,7 +19,7 @@
 <ScalerBar {model} />
 
 <div class:cook-cols-stacked={!model.settings.twoColumnLayout} class="cook-cols">
-    <aside class="cook-aside" aria-label="Recipe ingredients and equipment">
+    <aside class="cook-aside" aria-label="材料と調理器具">
         <IngredientList {model} />
         <CookwareList {model} />
         <TimerList {model} />
